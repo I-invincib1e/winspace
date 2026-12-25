@@ -1,9 +1,10 @@
-"""Exercise a running --test-focus-5m RC2 with a disposable foreground EDIT.
+"""Exercise a running --test-focus-5m verified build with a disposable foreground EDIT.
 
-Usage: python -B tools/foreground-m5.py PID HWND new-log.jsonl
+Usage: python -B tools/foreground-m5.py PID HWND new-build-log.jsonl [previous-build-log.jsonl]
 Keep the input desktop idle. Only the owned EDIT receives WM_CHAR messages.
 The island receives named timer actions only. No media commands are sent.
-An interrupted trial may be restarted with its previous JSONL as argument 4.
+The output filename must identify the verified build. An interrupted trial may
+be restarted with its previous JSONL as argument 4.
 """
 
 import ast
@@ -22,7 +23,16 @@ import psutil
 helpers = runpy.run_path(str(Path(__file__).with_name("private-m5.py")))
 s = helpers["session"]()
 gui = s.gui
-rc2 = "4220aebaa92c702ca6e2ab1bc4e5404c17a8c9151eb6fd061d2f0464db83eb51"
+hashes = {
+    "rc2": "4220aebaa92c702ca6e2ab1bc4e5404c17a8c9151eb6fd061d2f0464db83eb51",
+    "rc3": "14c78b0599955f471f9dba79fbf0c10f8a2fd805797ea71d3cc850bfe5a876f0",
+}
+build = None
+digest = None
+
+
+def build_path(path):
+    return Path(path).name.lower().replace(".", "")
 
 
 def local():
@@ -31,6 +41,15 @@ def local():
 
 def focus():
     return helpers["focus_state"](s)
+
+
+def foreground_window():
+    hwnd = gui.GetForegroundWindow()
+    return {
+        "foreground_hwnd": hwnd,
+        "foreground_pid": s.pid(hwnd),
+        "foreground_class": gui.GetClassName(hwnd) if hwnd else "",
+    }
 
 
 def guard():
@@ -43,10 +62,11 @@ def guard():
             idle_ms=(s.c.windll.kernel32.GetTickCount() - s.api.GetLastInputInfo())
             & 0xFFFFFFFF,
             **focus(),
+            **foreground_window(),
         )
         raise RuntimeError("Scratch editor lost foreground, activation or focus")
     if s.pid(s.hw) != s.app.pid or not s.app.is_running():
-        raise RuntimeError("RC2 is no longer present")
+        raise RuntimeError(f"Verified {build} build is no longer present")
 
 
 def probe(request="timer"):
@@ -235,11 +255,13 @@ def clear_interrupted(path):
     if (
         not started
         or started["time"] != "05:00"
-        or ready.get("sha256") != rc2
+        or ready.get("sha256") != hashes[build]
+        or ("build" in ready and ready["build"] != build)
+        or build not in build_path(path)
         or rows[-1]["event"] != "stopped"
         or rows[-1]["reason"] != "Scratch editor lost foreground, activation or focus"
     ):
-        raise RuntimeError("No interrupted five-minute test in supplied log")
+        raise RuntimeError("No interrupted five-minute test for this build in supplied log")
     epoch = time.mktime(time.strptime(ready["local"][:19], "%Y-%m-%dT%H:%M:%S"))
     if s.app.create_time() > epoch:
         raise RuntimeError("Not the same instance")
@@ -266,16 +288,20 @@ def clear_interrupted(path):
 
 
 def run():
-    global losses
+    global losses, build, digest
     s.app = psutil.Process(int(sys.argv[1]))
     s.hw = int(sys.argv[2])
     exe = Path(s.app.exe())
+    digest = hashlib.sha256(exe.read_bytes()).hexdigest()
+    build = next((name for name, value in hashes.items() if value == digest), None)
     if (
         s.pid(s.hw) != s.app.pid
         or gui.GetClassName(s.hw) != "InvIsland"
-        or hashlib.sha256(exe.read_bytes()).hexdigest() != rc2
+        or build is None
     ):
-        raise RuntimeError("Wrong RC2 process or window")
+        raise RuntimeError("Wrong verified build process or window")
+    if build not in build_path(sys.argv[3]):
+        raise RuntimeError("Output filename must identify the verified build")
     s.scale = s.u.GetDpiForWindow(s.hw) / 96
     s.reader = s.pipe(
         [
@@ -294,7 +320,8 @@ def run():
     try:
         s.log(
             "ready",
-            sha256=rc2,
+            build=build,
+            sha256=digest,
             scale=s.scale,
             local=local(),
             visible=bool(gui.IsWindowVisible(s.hw)),
@@ -316,14 +343,13 @@ def run():
         )
         if not s.owner_focus() and quiet():
             s.activate(s.ed)
-        # A full-screen app can suppress the island until the editor is in front.
+        # A full-screen app can suppress the island until the editor is in
+        # front. Wait for automatic recovery; never inject a foreground recheck.
         guard()
-        if not s.wait(lambda: gui.IsWindowVisible(s.hw), 1):
-            guard()
-            s.log("hidden during setup", **focus())
-            s.own(s.k.WM_APP + 3, 0, 0)  # request RC2's normal foreground recheck
+        if not s.wait(lambda: gui.IsWindowVisible(s.hw), 2):
+            s.log("hidden during setup", **focus(), **foreground_window())
         if not s.wait(lambda: gui.IsWindowVisible(s.hw) and probe("read"), 3):
-            raise RuntimeError("Island unavailable")
+            raise RuntimeError("Island did not recover automatically")
         if len(sys.argv) == 5:
             clear_interrupted(sys.argv[4])
         if s.size() not in [
@@ -341,11 +367,17 @@ def run():
     finally:
         if s.ed and gui.IsWindow(s.ed) and s.pid(s.ed) == os.getpid():
             if s.owner_focus() and gui.IsWindow(s.origin):
-                s.u.SetForegroundWindow(s.origin)
+                s.activate(s.origin, click=False)
             gui.DestroyWindow(s.ed)
         s.reader.stdin.close()
         s.reader.wait(timeout=5)
-        s.log("end", local=local(), rc2_running=s.app.is_running())
+        s.log(
+            "end",
+            build=build,
+            sha256=digest,
+            local=local(),
+            island_running=s.app.is_running(),
+        )
 
 
 if __name__ == "__main__":

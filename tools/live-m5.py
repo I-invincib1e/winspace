@@ -1,4 +1,7 @@
-"""Observe only RC2's controls, geometry and coarse foreground state during a user-run check."""
+"""Observe only a verified island's controls, geometry and coarse foreground state during a user-run check.
+
+Usage: python -B tools/live-m5.py PID HWND new-log.jsonl [max-seconds] [preset-minutes]
+"""
 
 import ctypes as c
 import hashlib
@@ -40,6 +43,8 @@ reader = subprocess.Popen(
 )
 now = time.perf_counter
 origin = now()
+duration = float(sys.argv[4]) if len(sys.argv) > 4 else 780
+preset = (float(sys.argv[5]) if len(sys.argv) > 5 else 5) * 60
 report = origin
 counts = {}
 last = None
@@ -100,7 +105,7 @@ with Path(sys.argv[3]).open("x", encoding="utf-8") as out:
         sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),
     )
     try:
-        while app.is_running() and win32gui.IsWindow(hw) and now() - origin < 780:
+        while app.is_running() and win32gui.IsWindow(hw) and now() - origin < duration:
             if not started and now() - origin > 360:
                 break
             left, top, right, bottom = win32gui.GetWindowRect(hw)
@@ -133,8 +138,20 @@ with Path(sys.argv[3]).open("x", encoding="utf-8") as out:
             )
             front = foreground()
             if stamp and not started:
-                started = now()
-                log("start", time=stamp, local=time.strftime("%Y-%m-%dT%H:%M:%S%z"))
+                try:
+                    minutes, seconds = (int(p) for p in stamp.split(":"))
+                    shown = minutes * 60 + seconds
+                    started = now() - max(0.0, preset - shown)
+                    inferred = True
+                except ValueError:
+                    started = now()
+                    inferred = False
+                log(
+                    "start",
+                    time=stamp,
+                    inferred=inferred,
+                    local=time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                )
             if started and not alert:
                 counts[front] = counts.get(front, 0) + 1
             if complete and not alert:

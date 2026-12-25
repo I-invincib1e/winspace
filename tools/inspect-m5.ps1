@@ -19,10 +19,10 @@ while (($request = [Console]::ReadLine()) -ne $null) {
             $time = [regex]::Match($title, '\b[0-9]{2}:[0-9]{2}\b').Value
         } elseif ($request -eq 'combined') {
             # The compact MusicAndFocus panel puts the timer before the title.
-            $time = [regex]::Match($root.Current.Name, '^INV Island, (?:Focus paused, )?(0[0-4]:[0-5][0-9]|05:00), ').Groups[1].Value
+            $time = [regex]::Match($root.Current.Name, '^INV Island, (?:Focus paused, )?((?:[01][0-9]|2[0-5]):[0-5][0-9]), ').Groups[1].Value
         } elseif ($request -eq 'timer') {
             # Focus and expanded panels end with the labeled countdown.
-            $time = [regex]::Match($root.Current.Name, ', (?:Focus|Paused), (0[0-4]:[0-5][0-9]|05:00)$').Groups[1].Value
+            $time = [regex]::Match($root.Current.Name, ', (?:Focus|Paused), ((?:[01][0-9]|2[0-5]):[0-5][0-9])$').Groups[1].Value
         }
         $children = $root.FindAll($scope::Children, $condition)
         if ($Live -and $FocusActions -and $request -in @('start5', 'done', 'cancel-test')) {

@@ -162,7 +162,7 @@ def physical(h, x, y):
             u.SetCursorPos(*saved)
 
 
-def activate(h):
+def activate(h, click=True):
     if not h:
         return False
     try:
@@ -170,6 +170,35 @@ def activate(h):
     except gui.error:
         pass
     if gui.GetForegroundWindow() != h:
+        current = gui.GetForegroundWindow()
+        this_tid = c.windll.kernel32.GetCurrentThreadId()
+        target_tid = (
+            win32process.GetWindowThreadProcessId(current)[0] if current else 0
+        )
+        attached = False
+        if target_tid and target_tid != this_tid:
+            attached = bool(u.AttachThreadInput(target_tid, this_tid, True))
+        try:
+            try:
+                gui.BringWindowToTop(h)
+            except gui.error:
+                pass
+            try:
+                gui.SetForegroundWindow(h)
+            except gui.error:
+                pass
+            if (
+                gui.GetForegroundWindow() == h
+                and win32process.GetWindowThreadProcessId(h)[0] == this_tid
+            ):
+                try:
+                    gui.SetFocus(h)
+                except gui.error:
+                    pass
+        finally:
+            if attached:
+                u.AttachThreadInput(target_tid, this_tid, False)
+    if click and gui.GetForegroundWindow() != h:
         gui.SetWindowPos(h, -1, 0, 0, 0, 0, 3)
         rest(0.06)
         left, t, r, b = gui.GetWindowRect(h)
