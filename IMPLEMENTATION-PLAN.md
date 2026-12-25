@@ -4,6 +4,8 @@
 
 The [product requirements](INV-Island-PRD.md) define the release. The milestone sequence below describes the original plan. Resume at M5 using the current handoff.
 
+After 0.1 acceptance and the five real coding sessions, use the [Phase 2 proposal](PHASE-2.md) and [Apple and Mac research](implementation/PHASE-2-research.md) to choose the next experiment.
+
 ## Milestone sequence
 
 | Milestone | Chunk | Exit evidence |
