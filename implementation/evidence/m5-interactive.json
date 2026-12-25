@@ -1,0 +1,203 @@
+{
+  "date": "2026-12-25",
+  "packaged_sha256": "f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f",
+  "results": [
+    {
+      "check": "packaged window",
+      "attempts": [
+        {
+          "exit": 1,
+          "observations": [
+            "Finished `release` profile [optimized] target(s) in 0.25s",
+            "     Running tests\\window.rs (target\\release\\build\\inv-island/d8d582ee9f78dd63\\out\\window-d8d582ee9f78dd63.exe)",
+            "",
+            "running 1 test",
+            "",
+            "thread 'live_window_preserves_focus_and_excludes_corners' (24680) panicked at tests\\window.rs:94:5:",
+            "assertion `left == right` failed",
+            "  left: (464, 179)",
+            " right: (270, 45)",
+            "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+            "test live_window_preserves_focus_and_excludes_corners ... FAILED",
+            "",
+            "failures:",
+            "",
+            "failures:",
+            "    live_window_preserves_focus_and_excludes_corners",
+            "",
+            "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s",
+            "",
+            "error: test failed, to rerun pass `--test window`"
+          ]
+        },
+        {
+          "exit": 0,
+          "observations": [
+            "Finished `release` profile [optimized] target(s) in 0.24s",
+            "     Running tests\\window.rs (target\\release\\build\\inv-island/d8d582ee9f78dd63\\out\\window-d8d582ee9f78dd63.exe)",
+            "",
+            "running 1 test",
+            "pointer over island true",
+            "window 270 x 45",
+            "window 273 x 46",
+            "window 279 x 51",
+            "window 289 x 58",
+            "window 301 x 66",
+            "window 316 x 78",
+            "window 333 x 89",
+            "window 350 x 100",
+            "window 369 x 114",
+            "window 390 x 129",
+            "window 410 x 141",
+            "window 428 x 154",
+            "window 443 x 164",
+            "window 454 x 173",
+            "window 463 x 178",
+            "window 465 x 180",
+            "pointer over island false",
+            "window 465 x 180",
+            "window 463 x 179",
+            "window 456 x 174",
+            "window 445 x 166",
+            "window 431 x 156",
+            "window 414 x 144",
+            "window 395 x 131",
+            "window 375 x 118",
+            "window 355 x 104",
+            "window 336 x 91",
+            "window 319 x 79",
+            "window 304 x 68",
+            "window 290 x 59",
+            "window 279 x 51",
+            "window 273 x 46",
+            "window 270 x 45",
+            "DPI 96, bounds 216 x 36 at 852,8",
+            "DPI 120, bounds 270 x 45 at 825,10",
+            "DPI 144, bounds 324 x 54 at 798,12",
+            "DPI 120, bounds 270 x 45 at 825,10",
+            "test live_window_preserves_focus_and_excludes_corners ... ok",
+            "",
+            "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.75s"
+          ]
+        }
+      ]
+    },
+    {
+      "check": "packaged UI Automation",
+      "attempts": [
+        {
+          "exit": 1,
+          "observations": [
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Start 25 minute focus timer enabled True 1002,124,165,45",
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Pause focus timer enabled True 945,124,113,45",
+            "Cancel focus timer enabled True 1070,124,97,45",
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Resume focus timer enabled True 945,124,113,45",
+            "Cancel focus timer enabled True 1070,124,97,45",
+            "Pause media enabled True 983,13,40,40",
+            "Missing Cancel focus timer"
+          ]
+        },
+        {
+          "exit": 1,
+          "observations": [
+            "Missing button role, name, bounds or availability"
+          ]
+        },
+        {
+          "exit": 1,
+          "observations": [
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Start 25 minute focus timer enabled True 1002,124,165,45",
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Pause focus timer enabled True 945,124,113,45",
+            "Cancel focus timer enabled True 1070,124,97,45",
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Resume focus timer enabled True 945,124,113,45",
+            "Cancel focus timer enabled True 1070,124,97,45",
+            "Pause media enabled True 983,13,40,40",
+            "Missing Cancel focus timer"
+          ]
+        },
+        {
+          "exit": 0,
+          "observations": [
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Start 25 minute focus timer enabled True 1002,124,165,45",
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Pause focus timer enabled True 945,124,113,45",
+            "Cancel focus timer enabled True 1070,124,97,45",
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Resume focus timer enabled True 945,124,113,45",
+            "Cancel focus timer enabled True 1070,124,97,45",
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Pause focus timer enabled True 945,124,113,45",
+            "Cancel focus timer enabled True 1070,124,97,45",
+            "Previous track enabled False 1010,38,45,45",
+            "Pause media enabled True 1062,35,50,50",
+            "Next track enabled False 1120,38,45,45",
+            "Start 25 minute focus timer enabled True 1002,124,165,45",
+            "UI Automation checks passed"
+          ]
+        }
+      ]
+    },
+    {
+      "check": "shared broker static test",
+      "attempts": [
+        {
+          "exit": 1,
+          "observations": [
+            "running 1 test",
+            "",
+            "thread 'desktop::skins::tests::local_playback_timer_and_reload' (3020) panicked at src\\desktop\\skins.rs:371:13:",
+            "Windows did not select the test session",
+            "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+            "test desktop::skins::tests::local_playback_timer_and_reload ... FAILED",
+            "",
+            "failures:",
+            "",
+            "failures:",
+            "    desktop::skins::tests::local_playback_timer_and_reload",
+            "",
+            "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 22 filtered out; finished in 6.44s",
+            "",
+            "error: test failed, to rerun pass `--bin inv-island`"
+          ]
+        },
+        {
+          "exit": 0,
+          "observations": [
+            "running 1 test",
+            "Local playback 1095 ms, countdown advanced, Monochrome applied",
+            "test desktop::skins::tests::local_playback_timer_and_reload ... ok",
+            "",
+            "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 1.93s"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{"event": "run", "s": 0.003, "sha256": "4220aebaa92c702ca6e2ab1bc4e5404c17a8c9151eb6fd061d2f0464db83eb51", "started": "2026-12-25T09:44:08+0530", "private_desktop": true}
+{"event": "desktop selected", "s": 2.929, "success": false}
+{"event": "editor", "s": 3.052, "active": true, "focused": true, "foreground": false}
+{"event": "started", "s": 3.392, "time": "05:00", "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 3.766, "elapsed": 0.381, "time": "05:00", "track": "", "playing": true, "position_ms": 2550, "caret": [30, 30], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 18.407, "elapsed": 15.022, "time": "04:45", "track": "", "playing": true, "position_ms": 17191, "caret": [506, 506], "active": true, "focused": true, "foreground": false}
+{"event": "media skipped", "s": 23.727, "action": "Pause media"}
+{"event": "resumed", "s": 25.73, "elapsed": 22.346, "time": "04:38", "track": "", "playing": true, "position_ms": 1338, "caret": [729, 729], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 33.424, "elapsed": 30.039, "time": "04:30", "track": "", "playing": true, "position_ms": 9032, "caret": [983, 983], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 48.41, "elapsed": 45.025, "time": "04:15", "track": "", "playing": true, "position_ms": 932, "caret": [1451, 1451], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 63.414, "elapsed": 60.029, "time": "04:00", "track": "", "playing": true, "position_ms": 15935, "caret": [1919, 1919], "active": true, "focused": true, "foreground": false}
+{"event": "media skipped", "s": 63.739, "action": "Next track"}
+{"event": "after next", "s": 64.071, "elapsed": 60.687, "time": "04:00", "track": "", "playing": true, "position_ms": 16593, "caret": [1919, 1919], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 78.407, "elapsed": 75.022, "time": "03:45", "track": "", "playing": true, "position_ms": 7846, "caret": [2388, 2388], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 93.407, "elapsed": 90.022, "time": "03:30", "track": "", "playing": true, "position_ms": 22845, "caret": [2861, 2861], "active": true, "focused": true, "foreground": false}
+{"event": "skin", "s": 103.569, "step": 100, "offset_px": 45.0, "elapsed_ms": 163.0, "passed": true, "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 108.406, "elapsed": 105.021, "time": "03:15", "track": "", "playing": true, "position_ms": 14666, "caret": [3325, 3325], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 123.418, "elapsed": 120.033, "time": "03:00", "track": "", "playing": true, "position_ms": 6595, "caret": [3792, 3792], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 138.409, "elapsed": 135.024, "time": "02:45", "track": "", "playing": true, "position_ms": 21585, "caret": [4264, 4264], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 153.477, "elapsed": 150.092, "time": "02:30", "track": "", "playing": true, "position_ms": 13561, "caret": [4730, 4730], "active": true, "focused": true, "foreground": false}
+{"event": "skin", "s": 153.978, "step": 150, "offset_px": 45.0, "elapsed_ms": 501.3, "passed": true, "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 168.411, "elapsed": 165.026, "time": "02:15", "track": "", "playing": true, "position_ms": 5403, "caret": [5194, 5194], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 183.411, "elapsed": 180.026, "time": "02:00", "track": "", "playing": true, "position_ms": 20402, "caret": [5659, 5659], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 198.416, "elapsed": 195.031, "time": "01:45", "track": "", "playing": true, "position_ms": 12319, "caret": [6124, 6124], "active": true, "focused": true, "foreground": false}
+{"event": "skin", "s": 203.564, "step": 200, "offset_px": 0.0, "elapsed_ms": 162.5, "passed": true, "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 213.42, "elapsed": 210.036, "time": "01:30", "track": "", "playing": true, "position_ms": 4227, "caret": [6594, 6594], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 228.411, "elapsed": 225.027, "time": "01:15", "track": "", "playing": true, "position_ms": 19218, "caret": [7057, 7057], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 243.43, "elapsed": 240.046, "time": "01:00", "track": "", "playing": true, "position_ms": 11148, "caret": [7523, 7523], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 258.411, "elapsed": 255.027, "time": "00:45", "track": "", "playing": true, "position_ms": 3034, "caret": [7987, 7987], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 273.42, "elapsed": 270.035, "time": "00:30", "track": "", "playing": true, "position_ms": 18042, "caret": [8452, 8452], "active": true, "focused": true, "foreground": false}
+{"event": "sample", "s": 288.409, "elapsed": 285.024, "time": "00:15", "track": "", "playing": true, "position_ms": 9933, "caret": [8918, 8918], "active": true, "focused": true, "foreground": false}
+{"event": "code", "s": 302.415, "length": 9356, "exact": true, "parsed": true, "edits": 300, "caret_ok": 300, "focused": 300, "active": 300, "system_foreground": 0, "focus_losses": []}
+{"event": "completion", "s": 303.489, "elapsed": 300.104, "time": "", "track": "Focus complete", "playing": true, "position_ms": 1923, "caret": [9356, 9356], "active": true, "focused": true, "foreground": false}
+{"event": "done", "s": 304.169, "elapsed": 300.784, "time": "09:49", "track": "", "playing": true, "position_ms": 2602, "caret": [9356, 9356], "active": true, "focused": true, "foreground": false}
+{"event": "exit", "s": 304.498, "status": 0, "finished": "2026-12-25T09:49:12+0530"}

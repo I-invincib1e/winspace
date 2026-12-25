@@ -1,0 +1,65 @@
+# INV Island decisions
+
+## M5 · RC3 · Rendering and compatibility
+
+The [RC3 visual review](implementation/M5-rc3-ui.md) retains the artwork-tinted surface from the UI upgrade. Obsidian uses a dark, slightly translucent backing and light on its perimeter. The renderer derives the tint from local cover pixels and never captures the desktop. Monochrome stays opaque and grayscale. A custom foreground/background pair below 7:1 also uses a solid backing, while the existing 4.5:1 validation rule for skin files stays unchanged.
+
+The [renderer](src/desktop/paint/raster.rs) computes the horizontal and vertical light falloff separately. The geometry and button rectangles still drive both drawing and input. Glow, focus and text passes cannot turn fully transparent pixels into click targets. The [timer](src/timer.rs) carries its interval through pause and resume so the progress arc can distinguish a new five-minute extension from five minutes remaining in a regular session.
+
+## M5 · RC2 · Hover, accessibility and isolated verification
+
+Apply a pointer reversal before committing a pending hover resize. The [window](src/desktop/mod.rs) checks the live cursor target when handling mouse messages and before an update can commit the pending transition. Re-entering before an old leave arrives re-arms tracking. The 250 ms entry and 400 ms departure delays are unchanged. The [controller](src/desktop/controller.rs) remembers an existing pointer pin when keyboard or accessibility focus enters the panel. Losing temporary focus releases the focus outline but leaves that pin intact. Escape, an outside click or another body click can still dismiss the panel.
+
+The [accessibility check](tools/check-m4-uia.ps1) observed `ElementNotAvailableException` when inspecting a replaced button. Invoke queues an action. Its return alone does not establish that the UI has published the next set of controls. The check now waits for retirement of the invoked element, reads a cached set of properties and requires the correct next enabled action. Both waits are bounded. No action is invoked twice to recover from a timeout.
+
+The [private desktop harness](tools/private-m5.py) creates a temporary Windows desktop, checks that it is separate from the input desktop and never switches to it. Its `--test-desktop` launch permits a missing Explorer tray. The `--test-focus-5m` flag selects a five-minute start action with matching display and accessibility labels. Real elapsed time still drives countdown and completion. Ordinary launches keep the tray requirement and 25-minute start. [RC2 results](implementation/M5-portable-release.md) distinguish thread focus from system foreground and frame submissions from monitor presentation.
+
+## M5 · 25 December 2026 · Portable build and animation timing
+
+The [packaging script](tools/package-m5.ps1) builds the x64 MSVC target with a static C runtime and checks the archive after extraction. A normal release build on this host depended on `VCRUNTIME140.dll`. The explicit target keeps the packaging flags off build scripts. The ZIP contains a launch and removal guide, the executable, reference skins, dependency notices and file hashes. The adjacent ZIP checksum identifies the exact package. These checks do not authenticate the publisher. Keep this unsigned candidate local until [release acceptance](implementation/M5-portable-release.md) is complete.
+
+The first development pilot measured 692 intervals during 30 expansion and collapse cycles. A nominal 15 ms window timer delivered a **26.356 ms p95**, with seven gaps over 33 ms. The [UI loop](src/desktop/mod.rs) now arms a high-resolution one-shot timer during motion and waits for messages at the same time. An unavailable timer falls back to a timed message wait. Animation uses a monotonic clock with submillisecond resolution. The focus timer still uses sleep-inclusive uptime. Idle windows wait for input and model deadlines without a frame timer.
+
+Repeating the pilot on the same machine gave **12.384 ms p95** across 960 intervals, with no gap over 33 ms. These were separate development binaries. The [release benchmark](tools/benchmark-m5.py) measures the extracted build separately. Its optional `--trace-frames` stream contains only the successful submission time, dimensions and motion flag. It measures application submissions, so it cannot establish the monitor's actual presentation cadence.
+
+## M4 · 24 December 2026 · Local skins and assistive technology
+
+The tray selects one of two fixed skin folders. A small local `active.txt` file remembers that choice. The [skin parser](src/skin.rs) uses a strict TOML schema and calculates readable colours before publishing a complete skin. The [loader](src/desktop/skins.rs) watches the directory tree so renaming a replacement file into place works. It waits for 140 ms of quiet before reloading. The UI swaps a validated snapshot from the worker’s channel. An invalid edit only updates the diagnostic. Restore keeps numbered backups of modified Obsidian files.
+
+The [UI Automation provider](src/desktop/accessibility.rs) uses the same buttons and drawing transform as pointer input. It publishes screen rectangles and action names. A retired button or prior media generation cannot invoke its replacement. The provider passes control IDs to the UI thread and releases its lock before notifying Windows. A refused focus request leaves the control available for a following Invoke.
+
+Read Windows client-area animation preferences on startup and settings changes. Reduced motion takes precedence over the skin duration and immediately completes an active transition. See the [M4 results and limitations](implementation/M4-skins-accessibility.md).
+
+## M3 · 24 December 2026 · Windows sessions and visibility
+
+The [media adapter](src/desktop/media.rs) owns the Windows session manager and event registrations on one multithreaded WinRT worker. Windows callbacks queue events. Replacing a selection releases its old registrations. A command carries the displayed generation, and the adapter reads current capabilities and compares the selected COM object again at dispatch. This protects against selection changes while a click is queued. The player’s playback event determines the new indicator.
+
+The [decoder](src/desktop/media/artwork.rs) takes ownership of the Windows properties, crops and scales the cover to 96 × 96 pixels, and returns shared BGRA bytes. The session generation changes with the player and the revision changes with the track. Both the adapter and UI check the pair. The UI never opens a thumbnail stream. Only the adapter can notify the window. Destruction stops the adapter and joins its thread while a slow decoder loses its return channel. No artwork is written to disk.
+
+The [window](src/desktop/mod.rs) tracks foreground client bounds against the primary monitor, uses the monitor’s work area and receives DPI, display, lock and power messages. Lock and suspend remain separate until both clear. The timer keeps its original sleep-inclusive deadline. The window is hidden during suppression so hit testing reaches the underlying application. See the [measurements and hardware checks still open](implementation/M3-windows-integration.md).
+
+## M2 · 24 December 2026 · Interactive Windows host
+
+Keep the M1 model as the source for view selection, countdowns and deadlines. The [Windows host](src/desktop/mod.rs) schedules the next model deadline, the next clock minute when idle and short frame updates during a resize. The [panel](src/desktop/panel.rs) defines control positions and tab order. The tray’s Mock media toggle makes all compact views reachable.
+
+The initial animation changed the window region and size in two calls. A desktop check caught a corner intercepting input as the size changed. The [renderer](src/desktop/paint.rs) now submits the GDI bitmap, position, size and opacity together through `UpdateLayeredWindow`. Zero-alpha corners pass clicks through. Drawing and pointer checks share the same scaling and centring during the 180 ms transition. See the [replay and results](implementation/M2-interactive-island.md).
+
+Passive pointer controls preserve editor focus. Choosing Keyboard controls explicitly activates the island. The host remembers the last application window across the tray popup, returns focus on Escape and respects an intervening switch to another application. Mouse button notifications run while pinned so the original outside click reaches its destination.
+
+## M1 · 24 December 2026 · Completion timing
+
+Use elapsed time that includes sleep. A running session stores an absolute deadline. Pausing stores the exact remaining duration. The view rounds up to whole seconds so the last fraction of a second still displays 00:01.
+
+An expired timer enters a pending state. The first visible dispatch emits its identifier once and starts an eight-second alert. A later hide keeps the original deadline. Returning after that deadline shows the completion mark until acknowledgement. Done and +5 apply only to the matching completion. A second click from a previous alert cannot extend or dismiss a newer session.
+
+The [deterministic replay](implementation/M1-state-model.md#replay-a-hidden-completion) records the first-reveal interpretation from the roadmap. While hidden, the model schedules expiry or timed return and skips per-second countdown updates.
+
+## M0 · 24 December 2026 · Native Windows probe
+
+Use a Rust Win32 popup with a native rounded region and GDI drawing as the initial renderer. The [M0 desktop evidence](implementation/M0-window-experiment.md#windows-results) demonstrates the required passive focus and hit testing on the primary display at 125%.
+
+- `WS_EX_NOACTIVATE`, `SW_SHOWNOACTIVATE`, `SWP_NOACTIVATE` and `MA_NOACTIVATE` keep pointer actions from taking the editor's keyboard focus.
+- `SetWindowRgn` gives Windows one shape for drawing and hit testing. Windows owns the region after a successful call. The probe releases it if the call fails.
+- One message loop, two hover timers and a small paint module cover M0. Drawing uses synthetic data and occurs on paint requests. The prototype resizes instantly. The measured private working set was 1.21 MiB in a single sample.
+
+The production decision depends on further evidence. Recompute geometry and input regions on display and DPI changes for R8. For R10, test an explicitly activated keyboard mode, focus restoration and accessible names for the custom-drawn actions. Compare Direct2D/DirectComposition and Slint with the same replay if animation quality, input alignment or accessibility proves inadequate. Both alternatives remain unevaluated.

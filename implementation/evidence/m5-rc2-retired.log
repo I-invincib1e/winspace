@@ -1,0 +1,17 @@
+private desktop verified True
+sha256 4220aebaa92c702ca6e2ab1bc4e5404c17a8c9151eb6fd061d2f0464db83eb51
+Private desktop without Explorer tray: Unable to add the INV Island tray icon
+Exception calling "GetCurrentPropertyValue" with "1" argument(s): ""
+At C:\Rex\Invland\tools\check-m4-uia.ps1:83 char:21
++ ...             $button.GetCurrentPropertyValue($type::NameProperty) | Ou ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (:) [], ParentContainsErrorRecordException
+    + FullyQualifiedErrorId : ElementNotAvailableException
+ 
+
+Traceback (most recent call last):
+  File "C:\Rex\Invland\tools\private-m5.py", line 421, in <module>
+    access(Path(exe).resolve(strict=True), sys.argv[5])
+  File "C:\Rex\Invland\tools\private-m5.py", line 197, in access
+    raise RuntimeError("UI Automation check failed")
+RuntimeError: UI Automation check failed

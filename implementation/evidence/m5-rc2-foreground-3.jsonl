@@ -1,0 +1,13 @@
+{"event": "ready", "s": 0.016, "sha256": "4220aebaa92c702ca6e2ab1bc4e5404c17a8c9151eb6fd061d2f0464db83eb51", "scale": 1.25, "local": "2026-12-25T10:17:42+0530", "visible": false}
+{"event": "hidden during setup", "s": 1.445, "active": true, "focused": true, "foreground": true}
+{"event": "editor", "s": 1.642, "size": [270, 45], "time": "", "buttons": ["Pause media"], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "short hover", "s": 2.257, "ms": 85.5, "expanded": false, "active": true, "focused": true, "foreground": true}
+{"event": "expanded", "s": 2.869, "size": [465, 180], "time": "", "buttons": ["Pause media", "Start 5 minute focus timer"], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "started", "s": 2.905, "size": [465, 180], "time": "05:00", "buttons": ["Pause media", "Pause focus timer", "Cancel focus timer"], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "sustained hover", "s": 3.352, "expand_ms": 447.4, "collapse_ms": 446.4, "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 3.462, "size": [348, 63], "time": "", "buttons": ["Pause media"], "caret": [30, 30], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 17.914, "size": [330, 45], "time": "", "buttons": ["Pause media"], "caret": [506, 506], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 32.934, "size": [330, 45], "time": "", "buttons": ["Pause media"], "caret": [983, 983], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 47.918, "size": [330, 45], "time": "", "buttons": ["Pause media"], "caret": [1451, 1451], "active": true, "focused": true, "foreground": true}
+{"event": "end", "s": 50.968, "local": "2026-12-25T10:18:33+0530", "rc2_running": true}
+{"event": "stopped", "s": 50.968, "reason": "Scratch editor lost foreground, activation or focus"}

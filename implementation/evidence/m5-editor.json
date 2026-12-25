@@ -1,0 +1,11 @@
+{
+  "measured": "2026-12-25T01:10:39+0530",
+  "sha256": "f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f",
+  "reader": "WM_GETTEXTLENGTH / WM_GETTEXT on the same running disposable editor",
+  "expected_characters": 9018,
+  "length": 9018,
+  "copied": 9018,
+  "exact_text": true,
+  "parsed": true,
+  "initial_read_matches_prefix": true
+}

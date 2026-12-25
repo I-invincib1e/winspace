@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.png binary
+*.ps1 text eol=crlf
+# Markdown uses two trailing spaces for a hard line break.
+*.md whitespace=-blank-at-eol
+# Retain the captured bytes and whitespace in the original test records.
+implementation/evidence/* -text
+implementation/evidence/*.log -whitespace

@@ -1,0 +1,21 @@
+/target/
+/dist/
+/.idea/
+/.ruff_cache/
+__pycache__/
+*.py[cod]
+/.cargo/config.toml
+/.cargo/m0-libs/
+
+# Keep desktop recordings and local media on the test machine.
+*.mp4
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.webm
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example

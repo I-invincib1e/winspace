@@ -1,0 +1,414 @@
+use super::super::{media::EDGE, panel::Artwork};
+use super::*;
+use crate::skin::Preset;
+use inv_island::{Completion, CompletionId, Countdown, Media, Playback, View};
+
+// Synthetic artwork keeps both the test and the optional preview independent
+// of personal media, desktop contents and Windows session availability.
+fn sample_cover() -> Artwork {
+    let mut data = Vec::with_capacity(EDGE * EDGE * 4);
+    for y in 0..EDGE {
+        for x in 0..EDGE {
+            let (u, v) = (x as f32 / EDGE as f32, y as f32 / EDGE as f32);
+            let sky = [
+                (141. - 53. * v) as u8,
+                (73. + 150. * v) as u8,
+                (183. + 100. * v) as u8,
+                255,
+            ];
+            let color = if v > 0.9 - u * 0.23 + (u * 12.).sin() * 0.026 {
+                [56, 24, 26, 255]
+            } else if v > 0.65 + u * 0.21 + (u * 9.).sin() * 0.03 {
+                [95, 47, 70, 255]
+            } else if v > 0.56 + (u * 8.).cos() * 0.065 {
+                [115, 66, 137, 255]
+            } else if (u - 0.64).powi(2) + (v - 0.4).powi(2) < 0.038 {
+                [176, 239, 255, 255]
+            } else {
+                sky
+            };
+            data.extend(color);
+        }
+    }
+    Artwork::Cover(data.into())
+}
+
+fn pixels(view: Geometry, panel: &Panel, feedback: Feedback, skin: &Skin) -> Vec<u32> {
+    let mut data = Vec::new();
+    render(view, panel, feedback, skin, |_, size, buf| {
+        assert_eq!(buf.len(), (size.cx * size.cy) as usize);
+        data.extend_from_slice(buf);
+        Ok(())
+    })
+    .unwrap();
+    data
+}
+
+fn preview(name: &str, width: usize, height: usize, data: &[u32]) {
+    if let Some(dir) = std::env::var_os("INV_UI_PREVIEW") {
+        let file = format!("{name}-{width}-{height}.bgra");
+        let bytes: Vec<_> = data.iter().flat_map(|p| p.to_le_bytes()).collect();
+        std::fs::write(std::path::Path::new(&dir).join(file), bytes).unwrap();
+    }
+}
+
+#[test]
+fn native_panels_scale_with_clear_corners_and_luminous_glass_centres() {
+    use TimerAction::*;
+    use Transport::{Next, Play, Previous};
+    let media = Media {
+        title: "Night Signal".into(),
+        artist: Some("Nova Vale".into()),
+        playback: Playback::Playing,
+        supported: vec![Previous, Play, Transport::Pause, Next],
+    };
+    let long = Media {
+        title: "Late night at the edge of the world".into(),
+        playback: Playback::Paused,
+        ..media.clone()
+    };
+    let timer = Countdown {
+        seconds: 814,
+        total_seconds: 1500,
+        paused: false,
+    };
+    let paused = Countdown {
+        paused: true,
+        ..timer
+    };
+    let cases = [
+        ("clock", View::Idle),
+        ("music", View::Music(&media)),
+        ("focus", View::Focus(timer)),
+        ("paused", View::Focus(paused)),
+        ("together", View::MusicAndFocus(&media, timer)),
+        ("long", View::MusicAndFocus(&long, paused)),
+        (
+            "ready",
+            View::Expanded {
+                media: None,
+                focus: None,
+                actions: &[Start],
+            },
+        ),
+        (
+            "running",
+            View::Expanded {
+                media: None,
+                focus: Some(timer),
+                actions: &[TimerAction::Pause, Cancel],
+            },
+        ),
+        (
+            "start",
+            View::Expanded {
+                media: Some(&media),
+                focus: None,
+                actions: &[Start],
+            },
+        ),
+        (
+            "player",
+            View::Expanded {
+                media: Some(&media),
+                focus: Some(timer),
+                actions: &[TimerAction::Pause, Cancel],
+            },
+        ),
+        (
+            "keyboard",
+            View::Expanded {
+                media: Some(&long),
+                focus: Some(paused),
+                actions: &[Resume, Cancel],
+            },
+        ),
+        (
+            "complete",
+            View::Complete(Completion::Alert(CompletionId(1))),
+        ),
+        ("mark", View::Complete(Completion::Mark(CompletionId(1)))),
+    ];
+    for preset in Preset::ALL {
+        let skin = Skin::parse(preset.source()).unwrap();
+        for (name, state) in cases {
+            let art = skin.show_artwork.then(|| {
+                if name == "keyboard" {
+                    Artwork::Placeholder
+                } else {
+                    sample_cover()
+                }
+            });
+            let panel = Panel::build(state, art, "09:41").unwrap();
+            for dpi in [96, 120, 144, 192] {
+                let view = Geometry::new(dpi, panel.size);
+                let (width, height) = (
+                    view.px(panel.size.width) as usize,
+                    view.px(panel.size.height) as usize,
+                );
+                let feedback = Feedback {
+                    focus: (name == "keyboard").then_some(3),
+                    ..Feedback::default()
+                };
+                let data = pixels(view, &panel, feedback, &skin);
+                preview(&format!("{}-{dpi}-{name}", skin.name), width, height, &data);
+                for i in [0, width - 1, width * (height - 1), width * height - 1] {
+                    assert_eq!(data[i], 0, "{name} at {dpi} DPI corner pixel {i}");
+                }
+                let centre = &data[height / 2 * width..(height / 2 + 1) * width];
+                let weakest = centre[2..width - 2]
+                    .iter()
+                    .enumerate()
+                    .min_by_key(|(_, p)| *p >> 24)
+                    .map(|(i, p)| (i + 2, *p >> 24))
+                    .unwrap_or((0, 0));
+                assert!(
+                    weakest.1 >= 220,
+                    "{name} at {dpi} DPI keeps a substantial glass body: x={} alpha={} ",
+                    weakest.0,
+                    weakest.1
+                );
+                if preset == Preset::Monochrome {
+                    assert!(centre[2..width - 2].iter().all(|p| p >> 24 == 255));
+                    assert!(
+                        data.iter()
+                            .all(|p| p & 255 == (p >> 8) & 255 && p & 255 == (p >> 16) & 255)
+                    );
+                } else {
+                    assert!(
+                        centre[2..width - 2].iter().any(|p| p >> 24 < 252),
+                        "{name} at {dpi} DPI lets some backdrop through the glass"
+                    );
+                }
+                assert!(
+                    data.iter()
+                        .all(|p| [0, 8, 16].iter().all(|shift| (p >> shift) & 255 <= p >> 24))
+                );
+                assert!(
+                    data.iter().any(|&p| {
+                        let red = (p >> 16) & 255;
+                        let green = (p >> 8) & 255;
+                        let blue = p & 255;
+                        p >> 24 >= 250 && red.max(green).max(blue) >= 220
+                    }),
+                    "{name} at {dpi} DPI keeps bright specular highlights"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn light_skins_keep_glass_depth_and_clear_corners() {
+    let source = Preset::Obsidian
+        .source()
+        .replace("name = \"Obsidian\"", "name = \"Daylight\"")
+        .replace("#090A0C", "#F4F1EA")
+        .replace("#F6F7FA", "#1B1D21")
+        .replace("#9BE5C9", "#0E7C66");
+    let skin = Skin::parse(&source).unwrap();
+    let media = Media {
+        title: "Morning Light".into(),
+        artist: Some("Daybreak".into()),
+        playback: Playback::Playing,
+        supported: vec![Transport::Previous, Transport::Pause, Transport::Next],
+    };
+    let timer = Countdown {
+        seconds: 300,
+        total_seconds: 1500,
+        paused: false,
+    };
+    let panel = Panel::build(
+        View::Expanded {
+            media: Some(&media),
+            focus: Some(timer),
+            actions: &[TimerAction::Pause, TimerAction::Cancel],
+        },
+        Some(sample_cover()),
+        "",
+    )
+    .unwrap();
+    for dpi in [96, 120, 144, 192] {
+        let view = Geometry::new(dpi, panel.size);
+        let (width, height) = (
+            view.px(panel.size.width) as usize,
+            view.px(panel.size.height) as usize,
+        );
+        let data = pixels(view, &panel, Feedback::default(), &skin);
+        preview(&format!("Daylight-{dpi}-player"), width, height, &data);
+        for i in [0, width - 1, width * (height - 1), width * height - 1] {
+            assert_eq!(data[i], 0, "light glass corner {i} at {dpi} DPI");
+        }
+        let centre = &data[height / 2 * width..(height / 2 + 1) * width];
+        assert!(
+            centre[2..width - 2].iter().all(|p| p >> 24 >= 240),
+            "light glass stays legible at {dpi} DPI"
+        );
+        assert!(
+            centre[2..width - 2].iter().any(|p| p >> 24 < 255),
+            "light glass still lets the backdrop through at {dpi} DPI"
+        );
+        assert!(
+            data.iter().any(|&p| {
+                let top = ((p >> 16) & 255).max((p >> 8) & 255).max(p & 255);
+                p >> 24 >= 250 && top >= 240
+            }),
+            "light glass keeps a bright specular keyline at {dpi} DPI"
+        );
+    }
+}
+
+#[test]
+fn mouse_and_keyboard_feedback_are_distinct_and_disabled_actions_stay_dim() {
+    let media = Media {
+        title: "A".into(),
+        artist: None,
+        playback: Playback::Paused,
+        supported: vec![Transport::Play],
+    };
+    let panel = Panel::build(
+        View::Expanded {
+            media: Some(&media),
+            focus: None,
+            actions: &[TimerAction::Start],
+        },
+        None,
+        "",
+    )
+    .unwrap();
+    let view = Geometry::new(120, panel.size);
+    let (width, height) = (
+        view.px(panel.size.width) as usize,
+        view.px(panel.size.height) as usize,
+    );
+    let skin = Skin::default();
+    let paint = |feedback| pixels(view, &panel, feedback, &skin);
+    let base = paint(Feedback::default());
+    preview("Obsidian-120-states-base", width, height, &base);
+    let mut feedback = Feedback {
+        hot: Some(panel.buttons[0].action),
+        ..Feedback::default()
+    };
+    assert_eq!(paint(feedback), base);
+    feedback.pressed = feedback.hot;
+    assert_eq!(
+        paint(feedback),
+        base,
+        "disabled controls ignore hover and press"
+    );
+    feedback.hot = Some(panel.buttons[1].action);
+    feedback.pressed = None;
+    let hot = paint(feedback);
+    assert_ne!(hot, base);
+    preview("Obsidian-120-states-hot", width, height, &hot);
+    feedback.pressed = feedback.hot;
+    let pressed = paint(feedback);
+    assert_ne!(pressed, hot);
+    preview("Obsidian-120-states-pressed", width, height, &pressed);
+    let keyboard = paint(Feedback {
+        focus: Some(1),
+        ..Feedback::default()
+    });
+    assert_ne!(keyboard, base);
+    assert_ne!(keyboard, hot);
+    preview("Obsidian-120-states-focus", width, height, &keyboard);
+
+    // The same Previous control, now supported, must be visibly brighter than
+    // its disabled rendering. Compare the brightest glyph pixel in its bounds.
+    let enabled_media = Media {
+        supported: vec![Transport::Previous, Transport::Play, Transport::Next],
+        ..media
+    };
+    let enabled_panel = Panel::build(
+        View::Expanded {
+            media: Some(&enabled_media),
+            focus: None,
+            actions: &[TimerAction::Start],
+        },
+        None,
+        "",
+    )
+    .unwrap();
+    let enabled = pixels(view, &enabled_panel, Feedback::default(), &skin);
+    let brightness = |data: &[u32], bounds: Bounds| {
+        let rect = view.rect(bounds);
+        let mut peak = 0u32;
+        for y in rect.top.max(0)..rect.bottom.min(height as i32) {
+            for x in rect.left.max(0)..rect.right.min(width as i32) {
+                let p = data[y as usize * width + x as usize];
+                let top = ((p >> 16) & 255).max((p >> 8) & 255).max(p & 255);
+                peak = peak.max(top);
+            }
+        }
+        peak
+    };
+    let disabled_peak = brightness(&base, panel.buttons[0].bounds);
+    let enabled_peak = brightness(&enabled, enabled_panel.buttons[0].bounds);
+    assert!(
+        disabled_peak + 40 < enabled_peak,
+        "disabled glyph should stay dim: disabled={disabled_peak} enabled={enabled_peak}"
+    );
+}
+
+#[test]
+fn keyboard_and_hover_ink_do_not_expand_the_click_surface() {
+    let panel = Panel::build(View::Complete(Completion::Mark(CompletionId(1))), None, "").unwrap();
+    let action = panel.buttons[0].action;
+    for preset in Preset::ALL {
+        let mut skin = Skin::parse(preset.source()).unwrap();
+        for radius in [0, 32] {
+            skin.radius = radius;
+            let view = Geometry::new(120, panel.size);
+            let base = pixels(view, &panel, Feedback::default(), &skin);
+            assert_eq!(base[0] == 0, radius != 0);
+            for feedback in [
+                Feedback {
+                    hot: Some(action),
+                    ..Default::default()
+                },
+                Feedback {
+                    focus: Some(0),
+                    ..Default::default()
+                },
+                Feedback {
+                    hot: Some(action),
+                    pressed: Some(action),
+                    focus: None,
+                },
+            ] {
+                let changed = pixels(view, &panel, feedback, &skin);
+                assert_ne!(changed, base);
+                assert!(base.iter().zip(changed).all(|(&a, b)| (a == 0) == (b == 0)));
+            }
+        }
+    }
+}
+
+#[test]
+fn status_digits_keep_their_colon_aligned() {
+    let skin = Skin::default();
+    let panel = Panel::build(View::Idle, None, "11:11").unwrap();
+    let wide = Panel::build(View::Idle, None, "08:58").unwrap();
+    for dpi in [96, 120, 144, 192] {
+        let view = Geometry::new(dpi, panel.size);
+        let a = pixels(view, &panel, Feedback::default(), &skin);
+        let b = pixels(view, &wide, Feedback::default(), &skin);
+        let rect = view.rect(panel.labels[1].bounds);
+        let mid = ((rect.left + rect.right) / 2) as usize;
+        let width = view.px(panel.size.width) as usize;
+        let column = |data: &[u32]| {
+            data.chunks_exact(width)
+                .map(|row| {
+                    row[mid - 1..=mid + 1]
+                        .iter()
+                        .map(|px| px & 255)
+                        .max()
+                        .unwrap()
+                })
+                .collect::<Vec<_>>()
+        };
+        let first = column(&a);
+        assert!(first.iter().any(|&v| v > 150));
+        assert_eq!(first, column(&b));
+    }
+}

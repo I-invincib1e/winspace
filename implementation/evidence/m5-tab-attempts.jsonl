@@ -1,0 +1,27 @@
+{"attempt":1,"event":"corner retry","s":0.004,"started":"2026-12-25T00:46:54+0530","sha256":"f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f","size":[330,45]}
+{"attempt":1,"event":"skin","s":0.18,"invalid":false,"elapsed_ms":168.3,"requested_dip":-532,"actual_px":-665,"background":"#182135"}
+{"attempt":1,"event":"tabs unavailable","s":1.831}
+{"attempt":1,"event":"return","s":2.805,"restored":true,"size":[330,45]}
+{"attempt":2,"event":"corner retry","s":0.004,"started":"2026-12-25T00:47:18+0530","sha256":"f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f","size":[330,45]}
+{"attempt":2,"event":"skin","s":0.177,"invalid":false,"elapsed_ms":165.9,"requested_dip":-532,"actual_px":-665,"background":"#182135"}
+{"attempt":2,"event":"tabs unavailable","s":1.654,"window":true,"owned":true}
+{"attempt":2,"event":"return","s":2.504,"restored":true,"size":[330,45]}
+{"attempt":3,"event":"corner retry","s":0.003,"started":"2026-12-25T00:49:41+0530","sha256":"f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f","size":[330,45]}
+{"attempt":3,"event":"skin","s":1.328,"invalid":false,"elapsed_ms":1320.1,"requested_dip":-532,"actual_px":40,"background":"#182135"}
+{"attempt":3,"event":"tabs","s":3.865,"corner":[837,12],"active_second":false,"centred_hit":true,"window":[-9,-9,1929,1089],"hit_chrome":false,"corner_clicked":false,"changed":false,"outside_clicked":false,"returned":false}
+{"attempt":3,"event":"return","s":4.63,"restored":true,"size":[330,45]}
+{"attempt":4,"event":"corner retry","s":0.003,"started":"2026-12-25T00:50:28+0530","sha256":"f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f","size":[330,45]}
+{"attempt":4,"event":"skin","s":2.07,"invalid":false,"elapsed_ms":168.1,"requested_dip":-244,"actual_px":-305,"background":"#182135"}
+{"attempt":4,"event":"tabs","s":2.22,"corner":[492,12],"outside":[165,18],"active_second":false,"centred_hit":true,"window":[-9,-9,1929,1089],"hit_chrome":false,"corner_clicked":false,"changed":false,"outside_clicked":false,"returned":false}
+{"attempt":4,"event":"return","s":2.987,"restored":true,"size":[330,45]}
+{"attempt":5,"event":"corner retry","s":0.004,"started":"2026-12-25T00:57:52+0530","sha256":"f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f","size":[330,45]}
+{"attempt":5,"event":"skin","s":2.39,"invalid":false,"elapsed_ms":167.9,"requested_dip":-244,"actual_px":-305,"background":"#182135"}
+{"attempt":5,"event":"tabs","s":2.688,"corner":[492,12],"outside":[165,18],"active_second":false,"centred_hit":false,"window":[-9,-9,1929,1089],"hit_chrome":true,"corner_is_island":false,"corner_is_browser_process":true,"chrome_foreground":true,"corner_clicked":true,"changed":true,"outside_clicked":true,"returned":true}
+{"attempt":5,"event":"return","s":3.554,"restored":true,"size":[330,45]}
+{"attempt":6,"event":"corner retry","s":0.005,"started":"2026-12-25T00:58:20+0530","sha256":"f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f","size":[330,45]}
+{"attempt":6,"event":"tabs unavailable","s":2.323,"foreground":false}
+{"attempt":6,"event":"return","s":3.088,"restored":false,"size":[330,45]}
+{"attempt":7,"event":"corner retry","s":0.004,"started":"2026-12-25T01:03:45+0530","sha256":"f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f","size":[330,45]}
+{"attempt":7,"event":"skin","s":3.703,"invalid":false,"elapsed_ms":1314.6,"requested_dip":-244,"actual_px":-305,"background":null}
+{"attempt":7,"event":"tabs","s":4.862,"corner":[492,12],"outside":[165,18],"active_second":false,"centre_before":false,"centred_hit":false,"window":[-9,-9,1929,1089],"hit_chrome":false,"corner_is_island":false,"corner_is_browser_process":false,"chrome_foreground":false,"corner_clicked":false,"changed":false,"outside_clicked":false,"returned":false}
+{"attempt":7,"event":"return","s":5.747,"restored":false,"size":[330,45]}

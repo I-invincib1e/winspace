@@ -1,0 +1,15 @@
+schema_version = 1
+name = "Obsidian"
+
+[palette]
+background = "#090A0C"
+foreground = "#F6F7FA"
+accent = "#9BE5C9"
+
+[layout]
+radius = 18
+offset_x = 0
+show_artwork = true
+
+[motion]
+duration_ms = 180

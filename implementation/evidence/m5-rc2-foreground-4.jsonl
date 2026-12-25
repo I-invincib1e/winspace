@@ -1,0 +1,12 @@
+{"event": "ready", "s": 0.018, "sha256": "4220aebaa92c702ca6e2ab1bc4e5404c17a8c9151eb6fd061d2f0464db83eb51", "scale": 1.25, "local": "2026-12-25T10:19:42+0530", "visible": false}
+{"event": "hidden during setup", "s": 1.448, "active": true, "focused": true, "foreground": true}
+{"event": "cleared interrupted trial", "s": 2.232, "remaining": "03:02", "active": true, "focused": true, "foreground": true}
+{"event": "editor", "s": 3.037, "size": [270, 45], "time": "", "buttons": ["Pause media"], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "short hover", "s": 3.652, "ms": 85.9, "expanded": false, "active": true, "focused": true, "foreground": true}
+{"event": "expanded", "s": 4.245, "size": [465, 180], "time": "", "buttons": ["Pause media", "Start 5 minute focus timer"], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "started", "s": 4.272, "size": [465, 180], "time": "05:00", "buttons": ["Pause media", "Pause focus timer", "Cancel focus timer"], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "sustained hover", "s": 4.719, "expand_ms": 427.4, "collapse_ms": 447.4, "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 4.835, "size": [345, 60], "time": "", "buttons": ["Pause media"], "caret": [30, 30], "active": true, "focused": true, "foreground": true}
+{"event": "lost", "s": 8.246, "island_foreground": false, "island_visible": false, "losses": [[8.123, 8], [8.127, 6]], "idle_ms": 125, "active": false, "focused": false, "foreground": false}
+{"event": "end", "s": 8.34, "local": "2026-12-25T10:19:50+0530", "rc2_running": true}
+{"event": "stopped", "s": 8.34, "reason": "Scratch editor lost foreground, activation or focus"}

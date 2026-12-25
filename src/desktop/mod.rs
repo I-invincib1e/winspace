@@ -1,0 +1,763 @@
+mod accessibility;
+mod controller;
+mod geometry;
+mod input;
+mod media;
+mod paint;
+mod panel;
+mod skins;
+#[cfg(test)]
+mod tests;
+mod tray;
+
+use std::cell::{Cell, RefCell};
+use std::io::{self, Write};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::ptr::{null, null_mut};
+use std::time::{Duration, Instant};
+
+use inv_island::{Clock, Event, Pointer};
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::RemoteDesktop::{
+    NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification, WTSUnRegisterSessionNotification,
+};
+use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetTickCount64};
+use windows_sys::Win32::System::Threading::{
+    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateMutexW, CreateWaitableTimerExW, INFINITE,
+    SetWaitableTimer, TIMER_ALL_ACCESS,
+};
+use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
+use windows_sys::Win32::UI::HiDpi::*;
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+use windows_sys::core::w;
+
+use crate::skin::Preset;
+use controller::{Controller, SystemChange};
+use geometry::{Geometry, Hit};
+use panel::Panel;
+
+const DEADLINE: usize = 1;
+// A 10 ms one-shot allows scheduling jitter within a 60 Hz frame budget.
+const FRAME_DELAY_100NS: i64 = -100_000;
+
+struct Uptime;
+impl Clock for Uptime {
+    fn now(&self) -> Duration {
+        // Tick count includes suspend and ignores wall clock changes.
+        Duration::from_millis(unsafe { GetTickCount64() })
+    }
+}
+
+struct Window {
+    ui: Controller,
+    adapter: Option<media::Adapter>,
+    loader: Option<skins::Loader>,
+    reduced: bool,
+    tracker: Option<input::ForegroundTracker>,
+    geometry: Geometry,
+    previous: Option<Panel>,
+    inside: bool,
+    hot: Option<panel::Action>,
+    pressed: Option<Hit>,
+    return_to: HWND,
+}
+
+impl Window {
+    fn new() -> Self {
+        let geometry = Geometry::new(
+            geometry::primary_dpi(),
+            panel::Size {
+                width: 96,
+                height: 28,
+            },
+        );
+        Self {
+            ui: Controller::new(),
+            adapter: None,
+            loader: None,
+            reduced: reduced_motion(),
+            tracker: None,
+            geometry,
+            previous: None,
+            inside: false,
+            hot: None,
+            pressed: None,
+            return_to: null_mut(),
+        }
+    }
+
+    fn displayed(&self) -> Option<&Panel> {
+        if self.geometry.outgoing() {
+            self.previous.as_ref()
+        } else {
+            self.ui.panel.as_ref()
+        }
+    }
+
+    fn hit(&self, point: POINT) -> Hit {
+        self.displayed()
+            .map_or(Hit::Disabled, |panel| self.geometry.hit(panel, point))
+    }
+}
+
+// Single UI thread. Release mutable borrows before Win32 calls that can dispatch
+// nested messages (painting, changing focus, displaying menus or resizing).
+thread_local! {
+    static WINDOW: RefCell<Window> = RefCell::new(Window::new());
+    static TREE: accessibility::Tree = accessibility::Tree::default();
+    static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    static MOTION_START: Instant = Instant::now();
+    static TRACE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+fn single_instance() -> io::Result<Option<OwnedHandle>> {
+    // SAFETY: CreateMutexW returns an owned kernel handle, including on duplicate launch.
+    unsafe {
+        let raw = CreateMutexW(null(), 0, w!("Local\\INVIsland.Desktop"));
+        if raw.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let duplicate = GetLastError() == ERROR_ALREADY_EXISTS;
+        let handle = OwnedHandle::from_raw_handle(raw);
+        Ok((!duplicate).then_some(handle))
+    }
+}
+
+pub fn run() -> io::Result<()> {
+    if std::env::args_os().any(|arg| arg == "--trace-frames") {
+        TRACE.set(Some(Instant::now()));
+    }
+    let Some(_instance) = single_instance()? else {
+        return Ok(());
+    };
+    let _apartment = accessibility::Apartment::start()?;
+    // SAFETY: The class, callback, hook, window and message loop share a thread.
+    // Initialization failures also destroy the window and its notification icon.
+    unsafe {
+        if SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let class = WNDCLASSW {
+            hInstance: GetModuleHandleW(null()),
+            lpszClassName: w!("InvIsland"),
+            lpfnWndProc: Some(window_proc),
+            hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+            ..Default::default()
+        };
+        if RegisterClassW(&class) == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
+        let hwnd = CreateWindowExW(
+            WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+            class.lpszClassName,
+            w!("INV Island"),
+            WS_POPUP,
+            0,
+            0,
+            1,
+            1,
+            null_mut(),
+            null_mut(),
+            class.hInstance,
+            null(),
+        );
+        if hwnd.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let result = message_loop(hwnd);
+        if IsWindow(hwnd) != 0 {
+            DestroyWindow(hwnd);
+        }
+        result
+    }
+}
+
+fn reduced_motion() -> bool {
+    let mut animate = 0i32;
+    // SPI returns a Win32 BOOL. Prefer instant transitions if unavailable.
+    unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut animate).cast(), 0) };
+    animate == 0
+}
+
+fn message_loop(hwnd: HWND) -> io::Result<()> {
+    if std::env::args_os().any(|arg| arg == "--test-focus-5m") {
+        WINDOW.with_borrow_mut(|w| w.ui.model = inv_island::Island::five_minute_test());
+    }
+    // An unswitched test desktop has no Explorer notification area. Keep
+    // failures fatal for every regular launch, including packaged users.
+    if let Err(error) = tray::install(hwnd) {
+        if !std::env::args_os().any(|arg| arg == "--test-desktop") {
+            return Err(error);
+        }
+        eprintln!("Private desktop without Explorer tray: {error}");
+    }
+    let tracker = input::ForegroundTracker::start(hwnd)?;
+    let adapter = media::Adapter::start(hwnd)?;
+    let loader = skins::Loader::start(hwnd);
+    WINDOW.with_borrow_mut(|window| {
+        window.tracker = Some(tracker);
+        window.adapter = Some(adapter);
+        match loader {
+            Ok(loader) => window.loader = Some(loader),
+            Err(error) => window.ui.appearance.error = Some(error.to_string()),
+        }
+    });
+    describe_skin(hwnd);
+    unsafe {
+        if WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        dispatch(hwnd, Event::FullScreen(input::full_screen(hwnd)));
+        // The UI thread owns both the timer and its wait. Only arm it during
+        // motion. Waiting for input as well keeps the window responsive, with
+        // no global timer-resolution change or continuous wakeups when idle.
+        let raw = CreateWaitableTimerExW(
+            null(),
+            null(),
+            CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+            TIMER_ALL_ACCESS,
+        );
+        let timer = (!raw.is_null()).then(|| OwnedHandle::from_raw_handle(raw));
+        let mut armed = false;
+        let mut msg = MSG::default();
+        loop {
+            let moving = WINDOW.with_borrow(|w| w.ui.panel.is_some() && w.geometry.animating());
+            if !moving {
+                armed = false;
+            } else if !armed && let Some(handle) = &timer {
+                armed = SetWaitableTimer(
+                    handle.as_raw_handle(),
+                    &FRAME_DELAY_100NS,
+                    0,
+                    None,
+                    null(),
+                    0,
+                ) != 0;
+            }
+            let timeout = if moving && !armed { 10 } else { INFINITE };
+            let status = MsgWaitForMultipleObjectsEx(
+                u32::from(armed),
+                &raw,
+                timeout,
+                QS_ALLINPUT,
+                MWMO_INPUTAVAILABLE,
+            );
+            if status == WAIT_FAILED {
+                return Err(io::Error::last_os_error());
+            }
+            if (armed && status == WAIT_OBJECT_0) || status == WAIT_TIMEOUT {
+                armed = false;
+                frame(hwnd);
+            } else if PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                if msg.message == WM_QUIT {
+                    return Ok(());
+                }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    }
+}
+
+fn schedule(hwnd: HWND, deadline: Option<Duration>) {
+    unsafe {
+        KillTimer(hwnd, DEADLINE);
+        if let Some(at) = deadline {
+            let delay = at
+                .saturating_sub(Uptime.now())
+                .as_millis()
+                .clamp(1, u32::MAX as u128);
+            SetTimer(hwnd, DEADLINE, delay as u32, None);
+        }
+    }
+}
+
+fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
+    // A leave can still be queued when a timer, media or visibility message
+    // advances the model. Confirm the live hit before committing a resize.
+    let correction = if WINDOW.with_borrow(|w| w.ui.model.hover_pending()) {
+        sample_pointer(hwnd, false)
+    } else {
+        None
+    };
+    let now = Uptime.now();
+    let (visible, was_visible, changed, deadline, pin_change) = WINDOW.with_borrow_mut(|window| {
+        let ui = &mut window.ui;
+        let old = ui.panel.clone();
+        let old_focus = ui.focus;
+        let old_skin = ui.appearance.skin.clone();
+        let pinned = ui.model.pinned();
+        let generation = ui.key.generation;
+        if let Some(edge) = correction {
+            ui.model.dispatch(&Uptime, Event::Pointer(edge));
+        }
+        change(ui);
+        let switched = ui.key.generation != generation;
+        if switched {
+            window.hot = None;
+            window.pressed = None;
+            window.previous = None;
+        }
+        let mut deadline = ui.model.next_deadline();
+        let mut time = String::new();
+        if ui.idle() {
+            let mut local = SYSTEMTIME::default();
+            unsafe { GetLocalTime(&mut local) };
+            time = format!("{:02}:{:02}", local.wHour, local.wMinute);
+            let remaining =
+                60_000 - u64::from(local.wSecond) * 1000 - u64::from(local.wMilliseconds);
+            let minute = now + Duration::from_millis(remaining);
+            deadline = Some(deadline.map_or(minute, |at| at.min(minute)));
+        }
+        ui.refresh(&time);
+        let changed = old != ui.panel || old_focus != ui.focus || old_skin != ui.appearance.skin;
+        let duration = ui.appearance.skin.motion(window.reduced);
+        match (&old, &ui.panel) {
+            (_, None) => {
+                window.inside = false;
+                window.hot = None;
+                window.pressed = None;
+                window.previous = None;
+                ui.focus = None;
+            }
+            (_, Some(panel)) if old.is_none() || switched => {
+                window.geometry = Geometry::new(geometry::primary_dpi(), panel.size);
+            }
+            (Some(before), Some(after)) if before.size != after.size => {
+                window.hot = None;
+                window.previous = Some(before.clone());
+                window.geometry.animate_to(
+                    after.size,
+                    MOTION_START.with(Instant::elapsed),
+                    duration,
+                );
+                window.pressed = None;
+            }
+            _ => {}
+        }
+        if duration.is_zero()
+            && let Some(panel) = &ui.panel
+        {
+            window.geometry.animate_to(panel.size, now, Duration::ZERO);
+            window.previous = None;
+        }
+        let pin_change = (pinned != ui.model.pinned()).then_some(ui.model.pinned());
+        (
+            ui.panel.is_some(),
+            old.is_some(),
+            changed,
+            deadline,
+            pin_change,
+        )
+    });
+
+    schedule(hwnd, deadline);
+    if let Some(pinned) = pin_change
+        && input::watch_outside_clicks(hwnd, pinned).is_err()
+    {
+        unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) };
+        return;
+    }
+    unsafe {
+        if !visible {
+            TREE.with(|tree| tree.clear());
+            ShowWindow(hwnd, SW_HIDE);
+        } else if !was_visible {
+            redraw(hwnd);
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+        } else if changed {
+            redraw(hwnd);
+        }
+    }
+}
+
+fn present(hwnd: HWND) -> io::Result<()> {
+    let (geometry, panel, feedback, skin) = WINDOW.with_borrow(|window| {
+        let focus = if window.geometry.outgoing() {
+            None
+        } else {
+            window.ui.focus
+        };
+        (
+            window.geometry,
+            window.displayed().cloned(),
+            paint::Feedback {
+                focus,
+                hot: window.hot,
+                pressed: match window.pressed {
+                    Some(Hit::Control(action)) => Some(action),
+                    _ => None,
+                },
+            },
+            window.ui.appearance.skin.clone(),
+        )
+    });
+    if let Some(panel) = panel {
+        paint::draw(hwnd, geometry, &panel, feedback, &skin)?;
+        // Opt-in measurement of successful layered-window submissions. Never
+        // record titles, artwork, input or text. No trace file in normal use.
+        if let Some(start) = TRACE.get() {
+            let _ = writeln!(
+                io::stderr(),
+                "frame,{},{},{},{}",
+                start.elapsed().as_micros(),
+                geometry.size.width,
+                geometry.size.height,
+                u8::from(geometry.animating())
+            );
+        }
+        let generation = WINDOW.with_borrow(|w| w.ui.key.generation);
+        TREE.with(|tree| tree.publish(hwnd, geometry, &panel, feedback.focus, generation));
+    }
+    Ok(())
+}
+
+fn redraw(hwnd: HWND) {
+    if present(hwnd).is_err() {
+        unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) };
+    }
+}
+
+fn dispatch(hwnd: HWND, event: Event) {
+    update(hwnd, |ui| {
+        ui.model.dispatch(&Uptime, event);
+    });
+}
+
+fn frame(hwnd: HWND) {
+    WINDOW.with_borrow_mut(|window| {
+        window.geometry.advance(MOTION_START.with(Instant::elapsed));
+        if !window.geometry.outgoing() {
+            window.previous = None;
+        }
+    });
+    redraw(hwnd);
+}
+
+fn sample_pointer(hwnd: HWND, leave_message: bool) -> Option<Pointer> {
+    let mut point = POINT::default();
+    let inside = unsafe { GetCursorPos(&mut point) != 0 && WindowFromPoint(point) == hwnd };
+    let changed = WINDOW.with_borrow(|w| w.inside != inside);
+    // TrackMouseEvent is one-shot. A stale leave after rapid re-entry
+    // consumes the old registration even though the hit is still inside.
+    if inside && (changed || leave_message) {
+        let mut track = TRACKMOUSEEVENT {
+            cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+            dwFlags: TME_LEAVE,
+            hwndTrack: hwnd,
+            dwHoverTime: 0,
+        };
+        if unsafe { TrackMouseEvent(&mut track) } == 0 {
+            return None;
+        }
+    }
+    if !changed {
+        return None;
+    }
+    WINDOW.with_borrow_mut(|window| {
+        window.inside = inside;
+        window.pressed = None;
+    });
+    Some(if inside {
+        Pointer::Enter
+    } else {
+        Pointer::Leave
+    })
+}
+
+fn dismiss(hwnd: HWND, restore: bool) {
+    let previous = WINDOW.with_borrow(|window| window.return_to);
+    update(hwnd, |ui| ui.dismiss(&Uptime));
+    if restore {
+        input::restore(hwnd, previous);
+    }
+}
+
+fn activate(hwnd: HWND, action: panel::Action) {
+    let mut intent = None;
+    update(hwnd, |ui| intent = ui.activate(&Uptime, action));
+    if let Some(intent) = intent {
+        WINDOW.with_borrow(|w| {
+            if let Some(adapter) = &w.adapter {
+                adapter.control(intent);
+            }
+        });
+    }
+}
+
+fn pointer_feedback(hwnd: HWND, point: Option<POINT>) {
+    let changed = WINDOW.with_borrow_mut(|window| {
+        let action = match point.filter(|_| window.inside).map(|p| window.hit(p)) {
+            Some(Hit::Control(action)) => Some(action),
+            _ => None,
+        };
+        std::mem::replace(&mut window.hot, action) != action
+    });
+    if changed {
+        redraw(hwnd);
+    }
+}
+
+fn click(hwnd: HWND, point: POINT, down: bool) {
+    let click = WINDOW.with_borrow_mut(|window| {
+        let hit = window.hit(point);
+        if down {
+            window.pressed = Some(hit);
+            None
+        } else {
+            window.pressed.take().filter(|pressed| *pressed == hit)
+        }
+    });
+    if WINDOW.with_borrow(|window| window.hot.is_some()) {
+        redraw(hwnd);
+    }
+    match click {
+        Some(Hit::Control(action)) => activate(hwnd, action),
+        Some(Hit::Body) if keyboard_mode() => dismiss(hwnd, true),
+        Some(Hit::Body) => dispatch(hwnd, Event::Pointer(Pointer::BodyClick)),
+        _ => {}
+    }
+}
+
+fn keyboard_mode() -> bool {
+    WINDOW.with_borrow(|window| window.ui.focus.is_some())
+}
+
+fn keyboard(hwnd: HWND, key: u16, repeated: bool) {
+    match key {
+        VK_TAB => {
+            let backwards = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
+            update(hwnd, |ui| ui.tab(backwards));
+        }
+        VK_RETURN | VK_SPACE if !repeated => {
+            if let Some(action) = WINDOW.with_borrow(|w| w.ui.selected()) {
+                activate(hwnd, action);
+            }
+        }
+        VK_ESCAPE => dismiss(hwnd, true),
+        _ => {}
+    }
+}
+
+fn describe_skin(hwnd: HWND) {
+    let appearance = WINDOW.with_borrow(|window| window.ui.appearance.clone());
+    tray::describe(hwnd, &appearance);
+}
+
+fn change_skin(request: skins::Request) {
+    WINDOW.with_borrow(|window| {
+        if let Some(loader) = &window.loader {
+            loader.request(request);
+        }
+    });
+}
+
+fn enter_keyboard(hwnd: HWND, previous: HWND, action: Option<panel::Action>) {
+    if !keyboard_mode() {
+        WINDOW.with_borrow_mut(|window| window.return_to = previous);
+    }
+    update(hwnd, |ui| {
+        ui.enter_keyboard(&Uptime);
+        if let Some(target) = action
+            && let Some(panel) = &ui.panel
+        {
+            ui.focus = panel
+                .buttons
+                .iter()
+                .position(|b| b.enabled && b.action == target)
+                .or(ui.focus);
+        }
+    });
+    if !keyboard_mode() {
+        input::restore(hwnd, previous);
+        return;
+    }
+    unsafe {
+        SetForegroundWindow(hwnd);
+        SetFocus(hwnd);
+        if GetForegroundWindow() != hwnd {
+            dismiss(hwnd, false);
+        }
+    }
+}
+
+fn menu(hwnd: HWND, point: POINT) {
+    let previous = input::previous(hwnd);
+    let visible = WINDOW.with_borrow(|window| window.ui.panel.is_some());
+    let appearance = WINDOW.with_borrow(|w| w.ui.appearance.clone());
+    let choice = tray::popup(hwnd, point, visible, &appearance);
+    if choice == tray::KEYBOARD {
+        enter_keyboard(hwnd, previous, None);
+        return;
+    }
+    input::restore(hwnd, previous);
+    match choice {
+        tray::VISIBILITY => dispatch(hwnd, if visible { Event::Hide } else { Event::Show }),
+        tray::TEMPORARY_HIDE => dispatch(hwnd, Event::HideForTenMinutes),
+        tray::OBSIDIAN => change_skin(skins::Request::Select(Preset::Obsidian)),
+        tray::MONOCHROME => change_skin(skins::Request::Select(Preset::Monochrome)),
+        tray::RESTORE => change_skin(skins::Request::Restore),
+        tray::FOLDER => {
+            if let Err(e) = skins::open_folder(hwnd) {
+                WINDOW.with_borrow_mut(|w| w.ui.appearance.error = Some(e.to_string()));
+                describe_skin(hwnd);
+            }
+        }
+        tray::EXIT => unsafe {
+            DestroyWindow(hwnd);
+        },
+        _ => {}
+    }
+}
+
+fn rescale(hwnd: HWND, dpi: i32) {
+    WINDOW.with_borrow_mut(|w| w.geometry.rescale(dpi));
+    dispatch(hwnd, Event::FullScreen(input::full_screen(hwnd)));
+    redraw(hwnd);
+}
+
+fn lifecycle(hwnd: HWND, change: SystemChange) {
+    let full_screen = input::full_screen(hwnd);
+    let dpi = geometry::primary_dpi();
+    WINDOW.with_borrow_mut(|w| {
+        w.geometry.rescale(dpi);
+        if matches!(change, SystemChange::Unlock | SystemChange::Resume)
+            && let Some(adapter) = &w.adapter
+        {
+            adapter.refresh();
+        }
+    });
+    update(hwnd, |ui| ui.lifecycle(&Uptime, change, full_screen));
+}
+
+unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    // SAFETY: Windows supplies the live HWND and message-specific parameters on
+    // the creating thread. Raw input always passes through DefWindowProc cleanup.
+    unsafe {
+        match message {
+            WM_GETOBJECT if lp as i32 == accessibility::ROOT => {
+                return TREE.with(|tree| tree.respond(hwnd, wp, lp));
+            }
+            accessibility::REQUEST => {
+                let action = TREE.with(|tree| tree.action(wp as i32));
+                if lp == 1 && (wp == 0 || action.is_some()) && IsWindowVisible(hwnd) != 0 {
+                    // A UIA client can request focus immediately before Invoke.
+                    // Keep the visible controls intact if Windows declines focus.
+                    let previous = input::previous(hwnd);
+                    if GetForegroundWindow() == hwnd || SetForegroundWindow(hwnd) != 0 {
+                        enter_keyboard(hwnd, previous, action);
+                    }
+                } else if lp == 0
+                    && let Some(action) = action
+                {
+                    activate(hwnd, action);
+                }
+            }
+            skins::CHANGED => {
+                let snapshot = WINDOW.with_borrow(|w| w.loader.as_ref()?.updates.try_iter().last());
+                if let Some(snapshot) = snapshot {
+                    update(hwnd, |ui| ui.appearance = snapshot);
+                    describe_skin(hwnd);
+                }
+            }
+            media::CHANGED => {
+                let messages = WINDOW.with_borrow(|w| {
+                    w.adapter
+                        .as_ref()
+                        .map(|adapter| adapter.updates.try_iter().collect::<Vec<_>>())
+                        .unwrap_or_default()
+                });
+                if !messages.is_empty() {
+                    update(hwnd, |ui| {
+                        for value in messages {
+                            ui.receive(&Uptime, value);
+                        }
+                    });
+                }
+            }
+            input::RECHECK => dispatch(hwnd, Event::FullScreen(input::full_screen(hwnd))),
+            WM_DPICHANGED => rescale(hwnd, (wp as u16).clamp(48, 768) as i32),
+            WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
+                let reduced = reduced_motion();
+                WINDOW.with_borrow_mut(|w| w.reduced = reduced);
+                rescale(hwnd, geometry::primary_dpi());
+            }
+            WM_WTSSESSION_CHANGE => match wp as u32 {
+                WTS_SESSION_LOCK => lifecycle(hwnd, SystemChange::Lock),
+                WTS_SESSION_UNLOCK => lifecycle(hwnd, SystemChange::Unlock),
+                _ => {}
+            },
+            WM_POWERBROADCAST => {
+                match wp as u32 {
+                    PBT_APMSUSPEND => lifecycle(hwnd, SystemChange::Suspend),
+                    PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND | PBT_APMRESUMECRITICAL => {
+                        lifecycle(hwnd, SystemChange::Resume)
+                    }
+                    _ => {}
+                }
+                return 1;
+            }
+            WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
+            WM_MOUSEMOVE | WM_MOUSELEAVE => {
+                if let Some(edge) = sample_pointer(hwnd, message == WM_MOUSELEAVE) {
+                    dispatch(hwnd, Event::Pointer(edge));
+                }
+                pointer_feedback(hwnd, (message == WM_MOUSEMOVE).then(|| input::point(lp)));
+            }
+            WM_LBUTTONDOWN | WM_LBUTTONUP => {
+                click(hwnd, input::point(lp), message == WM_LBUTTONDOWN)
+            }
+            WM_INPUT => {
+                if input::outside_down(hwnd, lp) && WINDOW.with_borrow(|w| w.ui.model.pinned()) {
+                    dismiss(hwnd, false);
+                }
+                return DefWindowProcW(hwnd, message, wp, lp);
+            }
+            WM_TIMER if wp == DEADLINE => dispatch(hwnd, Event::Tick),
+            WM_TIMECHANGE => dispatch(hwnd, Event::Tick),
+            WM_KEYDOWN if keyboard_mode() => keyboard(hwnd, wp as u16, lp & (1 << 30) != 0),
+            WM_KILLFOCUS if keyboard_mode() => update(hwnd, |ui| ui.blur(&Uptime)),
+            WM_SETCURSOR => {
+                let mut point = POINT::default();
+                if GetCursorPos(&mut point) != 0
+                    && ScreenToClient(hwnd, &mut point) != 0
+                    && WINDOW.with_borrow(|window| matches!(window.hit(point), Hit::Control(_)))
+                {
+                    SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+                    return 1;
+                }
+                return DefWindowProcW(hwnd, message, wp, lp);
+            }
+            tray::CALLBACK if tray::requested(lp) => menu(hwnd, input::point(wp as isize)),
+            WM_DESTROY => {
+                TREE.with(|tree| tree.clear());
+                WTSUnRegisterSessionNotification(hwnd);
+                drop(
+                    WINDOW
+                        .with_borrow_mut(|w| (w.tracker.take(), w.adapter.take(), w.loader.take())),
+                );
+                if WINDOW.with_borrow(|w| w.ui.model.pinned()) {
+                    let _ = input::watch_outside_clicks(hwnd, false);
+                }
+                WINDOW.with_borrow_mut(|window| {
+                    window.ui.model.dispatch(&Uptime, Event::Exit);
+                });
+                tray::remove(hwnd);
+                PostQuitMessage(0);
+            }
+            _ if message != 0 && message == TASKBAR_CREATED.get() => {
+                if tray::install(hwnd).is_err() {
+                    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+                } else {
+                    describe_skin(hwnd);
+                }
+            }
+            _ => return DefWindowProcW(hwnd, message, wp, lp),
+        }
+    }
+    0
+}

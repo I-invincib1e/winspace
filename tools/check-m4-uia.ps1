@@ -1,0 +1,150 @@
+# Run with Windows PowerShell on an interactive desktop after cargo build --release.
+# Only invokes controls that belong to this test's island and focus timer.
+param([string]$Executable, [ValidateRange(1,100)][int]$Cycles = 1, [switch]$PrivateDesktop)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class IslandProbe {
+    [DllImport("user32.dll")] public static extern IntPtr FindWindowW([MarshalAs(UnmanagedType.LPWStr)] string cls, IntPtr name);
+    [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
+    [DllImport("user32.dll")] public static extern int PostMessageW(IntPtr h, int msg, int wp, int lp);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+}
+'@
+[void][IslandProbe]::SetProcessDpiAwarenessContext(-4)
+if ([IslandProbe]::FindWindowW('InvIsland', [IntPtr]::Zero) -ne 0) {
+    throw 'Close the existing island first.'
+}
+$target = Join-Path (Split-Path -Parent $PSScriptRoot) 'target'
+if (!$Executable) { $Executable = Join-Path $target 'release\inv-island.exe' }
+$start = [System.Diagnostics.ProcessStartInfo]::new((Resolve-Path -LiteralPath $Executable).Path)
+$start.UseShellExecute = $false
+if ($PrivateDesktop) {
+    if (!$env:INV_M5_DESKTOP) { throw 'Launch through private-m5.py' }
+    $start.Arguments = '--test-desktop'
+}
+$local = Join-Path $target ('m4-uia-' + [guid]::NewGuid())
+$folder = Join-Path $local 'INVIsland\skins'
+[void][System.IO.Directory]::CreateDirectory($folder)
+[System.IO.File]::WriteAllText((Join-Path $folder 'active.txt'), 'Monochrome')
+$start.EnvironmentVariables['LOCALAPPDATA'] = $local
+$app = [System.Diagnostics.Process]::Start($start)
+$window = [IntPtr]::Zero
+function Test-IslandWindow {
+    $owner = 0
+    [void][IslandProbe]::GetWindowThreadProcessId($window, [ref]$owner)
+    return $owner -eq $app.Id
+}
+try {
+    for ($i = 0; $i -lt 80; $i++) {
+        $window = [IslandProbe]::FindWindowW('InvIsland', [IntPtr]::Zero)
+        if ((Test-IslandWindow) -and [IslandProbe]::IsWindowVisible($window)) { break }
+        Start-Sleep -Milliseconds 50
+    }
+    if (!(Test-IslandWindow) -or ![IslandProbe]::IsWindowVisible($window)) {
+        throw 'Test window unavailable. Check for full-screen suppression.'
+    }
+    Start-Sleep -Milliseconds 500
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($window)
+    if ($root.Current.ProcessId -ne $app.Id) { throw 'Unexpected provider process' }
+    # Batch property retrieval. A button can be retired between separate
+    # Current queries when playback changes or an Invoke swaps a toggle.
+    $cache = [System.Windows.Automation.CacheRequest]::new()
+    $type = [System.Windows.Automation.AutomationElement]
+    foreach ($property in @($type::ControlTypeProperty,$type::NameProperty,
+        $type::BoundingRectangleProperty,$type::IsEnabledProperty,$type::IsKeyboardFocusableProperty)) {
+        $cache.Add($property)
+    }
+    function Read-Panel {
+        $scope = $cache.Activate()
+        try {
+            $root.FindAll([System.Windows.Automation.TreeScope]::Children,
+                [System.Windows.Automation.Condition]::TrueCondition)
+        } finally { $scope.Dispose() }
+    }
+    function Invoke-BodyClick {
+        if (!(Test-IslandWindow)) { throw 'Wrong island window' }
+        $point = 15 * 65537
+        [void][IslandProbe]::PostMessageW($window, 513, 1, $point)
+        [void][IslandProbe]::PostMessageW($window, 514, 0, $point)
+    }
+    function Wait-RetiredButton($Button) {
+        # Invoke posts to the UI thread. Do not walk the old toggle's
+        # siblings while the provider is replacing its action and runtime ID.
+        $limit = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            try {
+                [void]$Button.GetCurrentPropertyValue($type::NameProperty)
+            } catch {
+                if ($_.Exception.GetBaseException() -is [System.Windows.Automation.ElementNotAvailableException]) {
+                    return
+                }
+                throw
+            }
+            Start-Sleep -Milliseconds 10
+        } while ($limit.ElapsedMilliseconds -lt 1200)
+        throw "Previous action remained available after Invoke"
+    }
+    function Wait-PanelAction([string]$Expected) {
+        $limit = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            $buttons = @(Read-Panel)
+            $found = $null
+            foreach ($button in $buttons) {
+                if ($null -eq $button) {throw "null element returned for $Expected"}
+                $info = $button.Cached
+                if ($info.ControlType -ne [System.Windows.Automation.ControlType]::Button -or
+                    !$info.Name -or $info.BoundingRectangle.IsEmpty -or
+                    $info.BoundingRectangle.Width -le 0 -or $info.BoundingRectangle.Height -le 0 -or
+                    ($info.IsEnabled -ne $info.IsKeyboardFocusable)) {
+                    throw ("Waiting for {0}, got role={1} name={2} bounds={3} enabled={4} focusable={5} count={6}" -f
+                        $Expected,$info.ControlType.ProgrammaticName,$info.Name,$info.BoundingRectangle,
+                        $info.IsEnabled,$info.IsKeyboardFocusable,$buttons.Count)
+                }
+                if ($info.Name -eq $Expected -and $info.IsEnabled) { $found = $button }
+            }
+            if ($found) { return $found }
+            Start-Sleep -Milliseconds 15
+        } while ($limit.ElapsedMilliseconds -lt 1200)
+        throw "Missing $Expected after 1.2 s"
+    }
+    $steps = @('Start 25 minute focus timer', 'Pause focus timer', 'Resume focus timer',
+        'Cancel focus timer', 'Start 25 minute focus timer')
+    for ($cycle = 1; $cycle -le $Cycles; $cycle++) {
+        if ($PrivateDesktop) {
+            # No cursor is available here. A stale WM_MOUSEMOVE must never
+            # expand the window once the 250 ms hover delay has elapsed.
+            [void][IslandProbe]::PostMessageW($window,512,0,15 * 65537)
+            Start-Sleep -Milliseconds 490
+            $compact = @(Read-Panel)
+            if ($compact.Count -gt 1 -or ($compact.Count -eq 1 -and $compact[0].Cached.Name -like '*timer*')) {
+                throw "Stale mouse move opened panel in cycle $cycle"
+            }
+        }
+        Invoke-BodyClick
+        for ($i = 0; $i -lt $steps.Count; $i++) {
+            $requested = Wait-PanelAction $steps[$i]
+            if ($i -lt $steps.Count - 1) {
+                $requested.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                Wait-RetiredButton $requested
+            }
+        }
+        Invoke-BodyClick
+        Start-Sleep -Milliseconds 90
+        if (@(Read-Panel | Where-Object { $_.Cached.Name -like '*timer*' }).Count) {
+            throw "Pin did not release after cycle $cycle"
+        }
+        Write-Host "Cycle $cycle passed Start / Pause / Resume / Cancel / Start"
+    }
+    Write-Host 'UI Automation checks passed'
+} finally {
+    if (Test-IslandWindow) { [void][IslandProbe]::PostMessageW($window, 16, 0, 0) }
+    if (!$app.WaitForExit(3000)) {
+        $app.Kill()
+        throw 'Test island did not exit normally'
+    }
+    if ($app.ExitCode -ne 0) { throw "Unexpected exit code $($app.ExitCode)" }
+}

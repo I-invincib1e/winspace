@@ -1,0 +1,15 @@
+schema_version = 1
+name = "Monochrome"
+
+[palette]
+background = "#000000"
+foreground = "#FFFFFF"
+accent = "#FFFFFF"
+
+[layout]
+radius = 10
+offset_x = 0
+show_artwork = false
+
+[motion]
+duration_ms = 0
