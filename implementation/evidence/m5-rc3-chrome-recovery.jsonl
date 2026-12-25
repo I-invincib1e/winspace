@@ -1,0 +1,6 @@
+{"event": "ready", "s": 0.01, "build": "rc3", "sha256": "14c78b0599955f471f9dba79fbf0c10f8a2fd805797ea71d3cc850bfe5a876f0", "visible": true}
+{"event": "windowed chrome", "s": 4.511, "visible": true, "win_rect": [150, 175, 1275, 925], "client_rect": [159, 175, 1266, 916]}
+{"event": "maximized chrome", "s": 5.02, "visible": true, "win_rect": [-9, -9, 1929, 1089], "client_rect": [0, 0, 1920, 1078]}
+{"event": "restore from maximized", "s": 5.029, "visible": true, "elapsed_ms": 8.2}
+{"event": "chrome video fullscreen", "s": 5.409, "hidden": true, "elapsed_ms": 322.3, "hit_chrome": true, "rect": [0, 0, 1920, 1080]}
+{"event": "chrome video exit fullscreen", "s": 5.571, "restored": true, "elapsed_ms": 24.6, "hit_island": true, "rect": [150, 175, 1275, 925]}

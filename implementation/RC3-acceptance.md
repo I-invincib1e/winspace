@@ -7,17 +7,23 @@ The product implements the main workflow. The [PRD](../INV-Island-PRD.md) requir
 | Requirement | RC3 evidence | Remaining acceptance check |
 |---|---|---|
 | R1 · Single instance and exit | Untested with Explorer. Isolated launches exited cleanly | Launch twice on the normal desktop. Confirm one pill and tray icon, then Exit removes both and stops the process |
-| R2 · Editor focus and tab clicks | Partial. Rendering tests cover alpha, focus outlines and hit bounds | Type through hover and media actions at the same caret. Click a real tab beside the pill and through a transparent corner |
+| R2 · Editor focus and tab clicks | Partial. All 300 foreground edits passed without media. A separate music trial lost foreground | Type through hover and media actions at the same caret. Click a real tab beside the pill and through a transparent corner |
 | R3 · Windows-selected player | Partial. Stale-command rejection passed | Switch browser and desktop players, time the metadata update from event receipt against one second and check the control target |
 | R4 · Partial media support | Component tests passed for disabled controls, fallback title and cover, late artwork and timer survival | Recheck missing metadata, unsupported controls and loss of a real selected session on the packaged binary |
 | R5 · Focus timer | Partial. Fake-clock boundaries, simulated wake, extension and automated timer controls passed | Check actual sleep and wake while running and paused, a single completion, and exit during a session |
 | R6 · Coexistence | Partial. Timer and media state tests passed, including repeated extension and Done | Complete the 25-minute scenario below and confirm the latest track returns. Check rapid +5 separately |
 | R7 · Live skins | Partial. Both presets, subsecond replacement, invalid input and fallback recovery passed in tests | Time a live colour edit and verify the tray names the invalid key or line on RC3, then repair without restarting |
-| R8 · Visibility and scaling | Partial. Offscreen rendering passed at 100%, 125%, 150% and 200% | Check physical display scaling, monitor removal, lock/unlock, full-screen hide and automatic return. Confirm no hidden hit target |
+| R8 · Visibility and scaling | Partial. Ten full-screen fixture cycles and a Chrome video transition passed. Offscreen renders passed at 100%, 125%, 150% and 200% | Check physical display scaling, monitor removal and lock/unlock. Retain hide, hit testing and automatic return as regressions |
 | R9 · Local operation | Partial. Muted local playback, timer and skin reload passed together | Run disconnected with the Windows media broker. Trace network calls and check for clipboard access, media history and persistent cover cache |
 | R10 · Accessibility and shortcuts | Partial. Keyboard traversal, motion logic and 25 private-desktop UI Automation cycles passed | Use keyboard-only controls, Escape, visible focus, Windows reduced motion and Flow Launcher while expanded |
 
-No RC3 failure is inferred from a missing check. Keep the [RC2 interruption and delayed visibility](M5-rc2-live.md#foreground-typing-result) open for investigation on RC3.
+## Foreground and recovery evidence
+
+These records identify the RC3 executable below. Separate trials answer different questions.
+
+- The [foreground rehearsal](evidence/m5-rc3-foreground.jsonl) completed in 300.13 seconds without media controls. All 300 edits and caret checks passed. The disposable Windows editor held the foreground, its 9,356 characters matched, and typing after Done worked.
+- The [music-enabled attempt](evidence/m5-rc3-foreground-music.jsonl) showed Pause media and Next at Start. Another window held foreground 10.968 seconds later. The guard stopped typing. RC3 was outside the foreground at that check. The cause is unknown. The harness checks for enabled Play or Pause controls and cannot establish audibility, continuous playback or real player commands.
+- Both [first](evidence/m5-rc3-recovery.jsonl) and [repeat](evidence/m5-rc3-recovery-2.jsonl) recovery runs passed five cycles each at 125%, covering foreground changes and resizing out of full screen. In the [Chrome recording](evidence/m5-rc3-chrome-recovery.jsonl), maximizing kept the island visible. Full-screen video hid it and the hit test reached Chrome. On leaving full screen the island returned in 24.6 ms and received the hit. The [earlier RC2 visibility issue](M5-rc2-live.md#foreground-typing-result) did not recur in those cases.
 
 ## Release scenario
 
