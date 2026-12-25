@@ -2,16 +2,16 @@
 
 **25 December 2026 · Windows 11 x64 · 0.1.0-rc.3 · Release on hold**
 
-The product implements the main workflow. The [PRD](../INV-Island-PRD.md) requires all ten rows and a continuous 25-minute coding session with music. RC3 has partial verification. The five-minute rehearsal and earlier candidates cannot close that requirement.
+**Coding with music passed Invi’s manual check on 25 December 2026.** The [PRD](../INV-Island-PRD.md) specifies ten requirements and a 25-minute scenario. The report confirms the workflow. The precise build, elapsed time and individual scenario steps were not recorded in that report. Reconcile any missing details before signing off the full matrix.
 
 | Requirement | RC3 evidence | Remaining acceptance check |
 |---|---|---|
 | R1 · Single instance and exit | Untested with Explorer. Isolated launches exited cleanly | Launch twice on the normal desktop. Confirm one pill and tray icon, then Exit removes both and stops the process |
-| R2 · Editor focus and tab clicks | Partial. All 300 foreground edits passed without media. A separate music trial lost foreground | Type through hover and media actions at the same caret. Click a real tab beside the pill and through a transparent corner |
+| R2 · Editor focus and tab clicks | Manual coding with music passed. All 300 automated foreground edits passed without media. The earlier automated music trial was interrupted | Confirm same-caret typing across controls and real tab clicks beside the pill and through a transparent corner |
 | R3 · Windows-selected player | Partial. Stale-command rejection passed | Switch browser and desktop players, time the metadata update from event receipt against one second and check the control target |
 | R4 · Partial media support | Component tests passed for disabled controls, fallback title and cover, late artwork and timer survival | Recheck missing metadata, unsupported controls and loss of a real selected session on the packaged binary |
 | R5 · Focus timer | Partial. Fake-clock boundaries, simulated wake, extension and automated timer controls passed | Check actual sleep and wake while running and paused, a single completion, and exit during a session |
-| R6 · Coexistence | Partial. Timer and media state tests passed, including repeated extension and Done | Complete the 25-minute scenario below and confirm the latest track returns. Check rapid +5 separately |
+| R6 · Coexistence | Manual coding with music passed. Timer and media state tests passed, including repeated extension and Done | Check which parts of the 25-minute scenario below the manual session covered, including latest-track restoration. Verify rapid +5 separately |
 | R7 · Live skins | Partial. Both presets, subsecond replacement, invalid input and fallback recovery passed in tests | Time a live colour edit and verify the tray names the invalid key or line on RC3, then repair without restarting |
 | R8 · Visibility and scaling | Partial. Ten full-screen fixture cycles and a Chrome video transition passed. Offscreen renders passed at 100%, 125%, 150% and 200% | Check physical display scaling, monitor removal and lock/unlock. Retain hide, hit testing and automatic return as regressions |
 | R9 · Local operation | Partial. Muted local playback, timer and skin reload passed together | Run disconnected with the Windows media broker. Trace network calls and check for clipboard access, media history and persistent cover cache |
@@ -19,7 +19,7 @@ The product implements the main workflow. The [PRD](../INV-Island-PRD.md) requir
 
 ## Foreground and recovery evidence
 
-These records identify the RC3 executable below. Separate trials answer different questions.
+Invi reported a successful manual coding session with music after the automated trials. Keep that result separate from the RC3 executable traces below. The five-day diary counts only documented daily sessions.
 
 - The [foreground rehearsal](evidence/m5-rc3-foreground.jsonl) completed in 300.13 seconds without media controls. All 300 edits and caret checks passed. The disposable Windows editor held the foreground, its 9,356 characters matched, and typing after Done worked.
 - The [music-enabled attempt](evidence/m5-rc3-foreground-music.jsonl) showed Pause media and Next at Start. Another window held foreground 10.968 seconds later. The guard stopped typing. RC3 was outside the foreground at that check. The cause is unknown. The harness checks for enabled Play or Pause controls and cannot establish audibility, continuous playback or real player commands.

@@ -1,5 +1,11 @@
 # INV Island decisions
 
+## Phase 2 · 25 December 2026 · Skydive tray pilot
+
+Invi chose Skydive as the sole assistant shortcut and verified the [live tray action](implementation/P2-skydive.md). Commit `611b088` keeps it behind the `skydive` Cargo feature. Windows resolves one installed application identity on demand. The island sends no prompt, reads no clipboard and creates no assistant history. An explicit launch may change focus. The original music and timer controls retain their editor-focus contract.
+
+Next, measure animation and rendering costs before adding more controls. Compare [Phase 2 experiments](PHASE-2.md) against the unchanged RC3 evidence. Treat the [manual coding-with-music pass](implementation/RC3-acceptance.md) as owner evidence alongside the earlier test logs.
+
 ## M5 · RC3 · Rendering and compatibility
 
 The [RC3 visual review](implementation/M5-rc3-ui.md) retains the artwork-tinted surface from the UI upgrade. Obsidian uses a dark, slightly translucent backing and light on its perimeter. The renderer derives the tint from local cover pixels and never captures the desktop. Monochrome stays opaque and grayscale. A custom foreground/background pair below 7:1 also uses a solid backing, while the existing 4.5:1 validation rule for skin files stays unchanged.

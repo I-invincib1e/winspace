@@ -2,7 +2,7 @@
 
 **25 December 2026** · Research for the [Phase 2 proposal](../PHASE-2.md). These observations come from platform documentation and product descriptions. We have no hands-on Mac measurements or evidence yet that Invi needs a new control.
 
-**Recommendation** — Keep the current track and remaining time visible together. When a person asks for detail, offer one decision they can finish immediately. Try choosing the duration of the next focus session first, subject to the [five-day review](M5-daily-review.md).
+**Current direction** — Invi verified the [Skydive tray pilot](P2-skydive.md). Improve motion clarity and rendering cost next. Keep the current track and remaining time visible together. Use the [five-day review](M5-daily-review.md) to select additional controls.
 
 ## Apple’s own interactions
 
@@ -16,6 +16,14 @@
 | [Spotlight actions and Quick Keys](https://support.apple.com/guide/mac-help/take-actions-and-shortcuts-in-spotlight-mchl4953dfeb/mac) | Assign short keys to repeat actions from Spotlight. | Keep Flow Launcher in charge of global search and commands. Give island actions a short, predictable Tab order inside explicit keyboard mode. |
 | [Quick Note](https://support.apple.com/guide/notes/create-a-quick-note-apdf028f7034/mac) and [Hot Corners](https://support.apple.com/en-lb/guide/mac-help/mchlp3000/mac) | Invoke note capture from a corner or shortcut. A modifier can make corner activation more deliberate. | Typing a note needs focus and storage. Defer it. A hidden edge trigger would also compete with browser tabs and transparent corners. |
 
+## Motion, quick settings and screen edges
+
+| Source | Application on Windows |
+|---|---|
+| [Apple motion guidance](https://developer.apple.com/design/human-interface-guidelines/motion) favors short, precise feedback and restraint on frequent interactions. | Keep playback presses immediate. Compare a crossfade of the changing labels with the current midpoint swap. Test interrupted transitions and instant reduced motion. Proposed timings belong to INV Island. |
+| [Window tiling on Mac](https://support.apple.com/guide/mac-help/tile-app-windows-mchlef287e5d/27/mac/27) and [Windows Snap](https://support.microsoft.com/en-us/windows/experience/snap-your-windows) both use the top edge during window arrangement. | Treat dragging an editor to the top Snap bar as a regression check. Keep the invisible area between the pill and screen edge free of triggers. |
+| [Windows Settings destinations](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings) expose Volume mixer through `ms-settings:apps-volume` and Bluetooth through `ms-settings:bluetooth`. | A Control Center style menu can send a deliberate click to either native page. Keep the destination list fixed and let Windows apply the user’s decisions. |
+
 ## Where the MacBook notch ideas come from
 
 Apple documents a **menu-bar** surface for mirrored iPhone Live Activities. The following MacBook notch interactions come from independent developers.
@@ -27,7 +35,7 @@ Apple documents a **menu-bar** surface for mirrored iPhone Live Activities. The 
 
 ## Windows constraints that change the decision
 
-- **Focus and hit testing.** The [foreground evidence](RC3-acceptance.md#foreground-and-recovery-evidence) covers 300 successful edits without media. Another window took foreground during the music trial. Its cause remains unknown. Test with actual music before treating a passive interaction as safe.
+- **Focus and hit testing.** The [foreground evidence](RC3-acceptance.md#foreground-and-recovery-evidence) covers 300 successful edits without media. Another window took foreground during an automated music trial. Invi's subsequent manual coding-with-music check passed. Keep passive controls focus-safe and test intentional app handoffs separately.
 - **Cost of another control.** The [panel](../src/desktop/panel.rs) already shares button rectangles between drawing, input and traversal. The [timer](../src/timer.rs) keeps the interval length for the ring. A short-session experiment can reuse both. The current five-minute test launch is diagnostic, so preserve it independently.
 - **Cost of a shelf.** The [UI thread](../src/desktop/accessibility.rs) uses apartment-threaded COM. Microsoft’s [RegisterDragDrop documentation](https://learn.microsoft.com/en-us/windows/win32/api/ole2/nf-ole2-registerdragdrop) requires OLE initialization and message processing on the registering thread. Prove initialization, cancellation and cleanup in isolation. [CF_HDROP](https://learn.microsoft.com/windows/win32/shell/clipboard) can convey paths from a drag data object without monitoring the clipboard. A path alone proves neither locality nor safety.
 - **Cost of preview.** [PowerToys Peek](https://learn.microsoft.com/windows/powertoys/peek) already offers on-demand file previews on Windows. Leave preview to a dedicated tool. INV Island should run without PowerToys installed.

@@ -1,37 +1,60 @@
-# INV Island · Phase 2 after 0.1
+# INV Island · Phase 2
 
-**Proposal for Invi · 25 December 2026 · No implementation started**
+**25 December 2026 · Skydive pilot verified · Motion and performance work planned**
 
-**First candidate — Quick Focus.** Choose 5, 15 or 25 minutes in one click from the expanded island while the editor keeps the caret and the track keeps playing. Keep 25 minutes as the primary choice. Leave the compact pill untouched.
+**Open Skydive** is available in the [opt-in Windows tray build](implementation/P2-skydive.md). Invi confirmed the live menu launches it directly. This is the only assistant integration in scope. Keep the compact island dedicated to playback and focus. Opening an external app always takes an explicit command.
 
-The [Apple and Mac research](implementation/PHASE-2-research.md) explains why the extra choices belong in detail. The [0.1 PRD](INV-Island-PRD.md) and [M5 acceptance matrix](implementation/RC3-acceptance.md) still govern the current release. This proposal adds no requirements to 0.1.
+Invi also manually passed coding with music. The [0.1 acceptance matrix](implementation/RC3-acceptance.md) tracks remaining Windows, performance and delivery evidence. Keep that release separate from experimental builds. The [PRD](INV-Island-PRD.md) remains unchanged.
 
-## Decide what to build
-
-RC3 is on hold. The five-minute foreground rehearsal passed without media. A separate music trial stopped after 10.968 seconds when another window took foreground. That leaves the core music workflow open. **0 of 5 daily sessions** are recorded as of this proposal.
+## Delivery order
 
 ```mermaid
 flowchart TD
-    A["Finish M5 and record R1 through R10"] --> C["Review with Invi"]
-    B["Five real coding days and issue counts"] --> C
-    C --> D{"0.1 accepted and workflow clear?"}
-    D -->|No| E["Resolve failures or missing evidence"]
-    E --> C
-    D -->|Yes| F{"Repeated unmet need?"}
-    F -->|Short focus| G["Pilot Quick Focus"]
-    F -->|Tray detour| H["Pilot temporary hide"]
-    F -->|File handoff| I["Separate feasibility test"]
-    F -->|None| J["Keep 0.1 behavior"]
-    G --> K["Compare against accepted build"]
-    H --> K
-    K --> L{"Useful and safe?"}
-    L -->|Yes| M["Prepare one 0.2 candidate"]
-    L -->|No| J
+    S["P2.0 · Skydive tray pilot verified"] --> A["P2.1 · Measure the existing animation"]
+    A --> B["P2.2 · Improve transitions and text clarity"]
+    B --> C["P2.3 · Optimize the measured bottleneck"]
+    C --> D{"Motion and resource targets met?"}
+    D -->|No| A
+    D -->|Yes| E["Review Mac-inspired controls with Invi"]
+    R["0.1 acceptance and five daily sessions"] --> E
+    E --> F["P2.4 · Test one control at a time"]
+    F --> G["P2.5 · Compare and package a 0.2 candidate"]
 ```
 
-1. **Close 0.1.** Finish the normal 25-minute music and coding scenario, remaining Windows checks and performance measurements. Resolve build provenance, clean-machine delivery and owner review in the matrix. Keep the five-minute harness for rehearsal.
-2. **Review real use.** Use the [five-session log](implementation/M5-daily-review.md). First total interruptions, misses and unwanted expansions. Fix reproducible workflow failures before adding controls. Automated workloads cannot fill daily rows.
-3. **Pick one problem.** Proposed threshold for this personal tool — the same need on at least two separate days. Choose the most frequent by days, break ties by interruptions avoided, then implementation cost. Record Invi’s decision in [DECISIONS.md](DECISIONS.md). If nothing recurs, keep the current behavior.
+| Step | Implementation work | Evidence required |
+|---|---|---|
+| P2.0 · Direct access | Feature-gated **Open Skydive** in the tray. Suppress duplicate launch requests and offer a retry after failure. | [Passed locally](implementation/P2-skydive.md). Retest on a clean machine and after ChatGPT updates. |
+| P2.1 · Profile | Use the same hardware, scale, power mode, release settings and workload for baseline and changes. Add opt-in timings around geometry, rasterization, text and submission. Count allocations and GDI handles. | Record CPU, memory and frame intervals for idle, 30 open/close cycles, 100 expansions, timer ticks, track changes and rapid reversals. No personal data in traces. |
+| P2.2 · Motion | Improve [geometry](src/desktop/geometry.rs), [rendering](src/desktop/paint.rs) and the [window loop](src/desktop/mod.rs) together. Keep animation and input on the same timeline. | Compare slow-motion captures, state replays and pixel tests. Verify the interaction contract below at 100%, 125% and 150%. |
+| P2.3 · Optimize | Start with the largest measured cost. Try one change per comparison. Keep only repeatable improvements. | Repeat P2.1, report before/after values and check the budgets below. Keep the simpler implementation if results are within run-to-run variation. |
+| P2.4 · Quick controls | Choose one repeated need from the [daily log](implementation/M5-daily-review.md). Keep secondary actions in the tray or pinned detail. | Test the real workflow with both skins, keyboard, mouse, reduced motion and Flow Launcher. |
+| P2.5 · Release review | Run the original R1–R10 checks on the candidate, including local operation with no assistant installed. Keep launch actions separate from offline workloads. | Record build identity, before/after results, observed regressions, owner decision and rollback instructions. |
+
+## Motion and rendering contract
+
+The current code uses a smoothstep resize, an opacity dip and a layout swap halfway through. It scales the active content to fit. At 125% the RC3 private-desktop trace measured **13.376 ms p95 between submissions**. Display timing and motion clarity still need separate checks.
+
+- **Expand and collapse.** Keep the top centre anchored. Start with the skin’s 180 ms default and existing 250/400 ms hover delays. Experiment with a continuous size curve and a brief crossfade of the changing content. Preserve the chosen skin duration. Keep text and icons at native pixel scale where possible, clip to the visible shape and keep the countdown aligned.
+- **Reverse mid-transition.** Retarget from the currently displayed size, opacity and velocity. Test pointer reversals at 10%, 50% and 90%, track changes during resize and suppression during a press. Reject abrupt resets, overshoot past the work area and stale click targets.
+- **React to input.** Show press feedback by the next rendered frame. Keep the current button stable during a press or cancel it if the action changes. A departing layer must never receive a click. Share the active control bounds with UI Automation. Keep transparent corners clear.
+- **Respect motion settings.** Zero duration or reduced motion instantly commits the final layout, including mid-transition. A paused timer, idle clock and static artwork must never start a continuous animation.
+- **Profile before caching.** The current renderer allocates a color bitmap, mask and two drawing contexts per render. If allocation is costly, try bounded reusable surfaces with explicit stride, clearing, DPI invalidation and cleanup. If glass or text dominates, measure reuse of unchanged artwork tint or text masks instead. Check color and alpha parity, handle counts after 100 cycles and release of old covers on session loss.
+- **Keep input responsive.** Keep the one-shot frame timer. If submission gaps follow render cost, compare scheduling against absolute frame deadlines with waiting a fixed delay after each frame. Skip missed frames, never spin or play catch-up bursts. Leave the frame timer disarmed at rest.
+
+## Mac features adapted to Windows
+
+The [research notes](implementation/PHASE-2-research.md) distinguish Apple features from third-party notch apps. Keep familiar Windows interactions available.
+
+| Inspiration | Candidate | What would justify it |
+|---|---|---|
+| Control Center and menu-bar favorites | A pinned **Audio** menu with Windows Volume mixer and Bluetooth settings. At most one favorite can be promoted into detail. | Frequent trips to settings to switch headsets or adjust a player. The command opens the native page and never changes a device or volume itself. |
+| Live Activities and Finder Quick Actions | **Quick Focus** and **Quick Hide**, with only actions that make sense in the current state. | Time lost to a separate timer or a recurring tray detour. |
+| Window tiling and Hot Corners | Keep the top edge clear for Windows Snap. Compare click-only expansion with hover when accidental opens recur. | Drag a real window to the Snap bar, use a maximized browser tab and click transparent corners. No blocked gestures or hidden triggers. |
+| Quick Look and third-party shelves | Refer to existing Windows preview tools. Consider a separate one-file staging experiment later. | Repeated difficulty moving a file across windows and a separate privacy review. |
+
+## Choosing additional controls
+
+At the [five-session review](implementation/M5-daily-review.md), total interruptions, missed clicks and unwanted expansions. A proposed threshold for adding a control is the same need on at least two days. Choose the most frequent by days, then the most interruptions avoided. Fix reproducible workflow defects first. Record Invi’s decision in [DECISIONS.md](DECISIONS.md). If no need recurs, ship the verified improvements alone.
 
 | Signal from actual use | Smallest experiment | Success specific to this experiment |
 |---|---|---|
@@ -64,20 +87,22 @@ Completion                [ ✓  Focus complete   Done   +5 min ]
 - Suppression takes priority over completion, then detail, then compact. On expiry while hidden, show completion once when visible. Keep the eight-second alert, persistent mark, Done and single five-minute extension. Done reveals the latest applicable media state.
 - Keep preferences and skin schema v1 unchanged. Each new session offers the same choices. No global shortcut, auto-start, telemetry or saved duration history.
 
-## Implementation order if Quick Focus wins
+### P2.4 implementation if Quick Focus wins
 
 Work in small commits on the accepted baseline. Attach the build ID, commands, evidence and failures to each step. Fix regressions before progressing to the next step.
 
 | Step | Change | Exit check |
 |---|---|---|
-| P2.1 · State | In [timer.rs](src/timer.rs) model allowed durations as a typed choice. In [lib.rs](src/lib.rs) select start actions only when idle. Keep extension separate from initial duration. | Fake-clock replays for 300, 900 and 1,500 seconds cover pause, resume, cancel, sleep, expiry while hidden, late input and duplicate completion IDs. A second start never resets a running timer. |
-| P2.2 · Panel | Add an opt-in `--quick-focus` pilot in [desktop](src/desktop/mod.rs). Update [panel](src/desktop/panel.rs) and [controller](src/desktop/controller.rs) together. Share rectangles and action identity across drawing, pointer input, Tab and UI Automation. | With the flag off, ordinary launch still offers only 25 minutes. Existing `--test-focus-5m` takes precedence and offers only its diagnostic start. Test both flags together. |
-| P2.3 · Input | Preserve action identity across a media update between press and release. Cancel stale presses. On keyboard start move selection to Pause and require a fresh Enter press. Keep Escape and previous-window restoration. | Test rapid clicks and key repeat, player arrival or loss, long titles, disabled media actions and cancellation. Verify both skins at 100%, 125% and 150% with reduced motion on and off. |
-| P2.4 · Compare | Run the same editor and browser tasks on the accepted build and the pilot on the same desktop. Repeat [recovery](tools/recovery-m5.py) and [performance](tools/benchmark-m5.py) checks alongside real playback. | Record the comparison below. Invi decides whether to promote the row for 0.2. Remove the pilot switch after the decision. Recheck the final packaged build. |
+| A · State | In [timer.rs](src/timer.rs) model allowed durations as a typed choice. In [lib.rs](src/lib.rs) select start actions only when idle. Keep extension separate from initial duration. | Fake-clock replays for 300, 900 and 1,500 seconds cover pause, resume, cancel, sleep, expiry while hidden, late input and duplicate completion IDs. A second start never resets a running timer. |
+| B · Panel | Add an opt-in `--quick-focus` pilot in [desktop](src/desktop/mod.rs). Update [panel](src/desktop/panel.rs) and [controller](src/desktop/controller.rs) together. Share rectangles and action identity across drawing, pointer input, Tab and UI Automation. | With the flag off, ordinary launch still offers only 25 minutes. Existing `--test-focus-5m` takes precedence and offers only its diagnostic start. Test both flags together. |
+| C · Input | Preserve action identity across a media update between press and release. Cancel stale presses. On keyboard start move selection to Pause and require a fresh Enter press. Keep Escape and previous-window restoration. | Test rapid clicks and key repeat, player arrival or loss, long titles, disabled media actions and cancellation. Verify both skins at 100%, 125% and 150% with reduced motion on and off. |
+| D · Compare | Run the same editor and browser tasks on the accepted build and the pilot on the same desktop. Repeat [recovery](tools/recovery-m5.py) and [performance](tools/benchmark-m5.py) checks alongside real playback. | Record the comparison below. Invi decides whether to promote the row for 0.2. Remove the pilot switch after the decision. Recheck the final packaged build. |
 
 **Test the actual row.** The [foreground harness](tools/foreground-m5.py) assumes a five-minute diagnostic start. Keep that regression. Add a separate pilot case that locates each duration by its accessible name, invokes it, verifies the initial countdown and types at the same caret. Run once with keyboard controls and once with pointer input. Use the pilot alone for the full 25-minute scenario.
 
-## Alternatives if the review points elsewhere
+## Other control experiments
+
+**Audio.** Use a closed set of Windows Settings destinations. Open Volume mixer or Bluetooth only on selection. Test unavailable handlers, focus handoff and access with the keyboard. Add no device polling or global audio hooks.
 
 **Quick Hide.** Reuse `Event::HideForTenMinutes` from the [tray handler](src/desktop/mod.rs). Show one “Hide 10 min” action only in pinned or keyboard detail. Keep hover geometry stable and the maximum height at 200 DIP. Test immediate pass-through, Escape and focus restoration, early Show and timer expiry while hidden. If the ten minutes end during full screen, wait until suppression clears to display anything.
 
@@ -85,7 +110,7 @@ Work in small commits on the accepted baseline. Attach the build ID, commands, e
 
 Defer notes, notifications, calendar, battery alerts, agent status, live lyrics, scripting and extra islands. Flow Launcher retains search and commands. Reconsider these only with a specific repeated task and a privacy review.
 
-## Decision record for a pilot
+## P2.5 comparison and release criteria
 
 Compare ordinary use on at least two separate pilot days with the five-day baseline. Record counts per session and actions per task. Invi should be able to name the workaround the new control removed. Keep only a feature used voluntarily on both days, with fewer steps for its intended task and no increase in missed actions or unwanted expansions per session.
 

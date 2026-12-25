@@ -4,7 +4,7 @@
 
 The [product requirements](INV-Island-PRD.md) define the release. The milestone sequence below describes the original plan. Resume at M5 using the current handoff.
 
-After 0.1 acceptance and the five real coding sessions, use the [Phase 2 proposal](PHASE-2.md) and [Apple and Mac research](implementation/PHASE-2-research.md) to choose the next experiment.
+The [Phase 2 plan](PHASE-2.md) covers animation, optimization and Mac-inspired controls. The [Skydive pilot](implementation/P2-skydive.md) is opt-in and separate from 0.1. Refer to the [research](implementation/PHASE-2-research.md) and five real coding sessions when choosing additional features.
 
 ## Milestone sequence
 
