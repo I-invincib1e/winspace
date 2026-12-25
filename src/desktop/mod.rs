@@ -6,6 +6,8 @@ mod media;
 mod paint;
 mod panel;
 mod skins;
+#[cfg(feature = "skydive")]
+mod skydive;
 #[cfg(test)]
 mod tests;
 mod tray;
@@ -598,6 +600,8 @@ fn menu(hwnd: HWND, point: POINT) {
     match choice {
         tray::VISIBILITY => dispatch(hwnd, if visible { Event::Hide } else { Event::Show }),
         tray::TEMPORARY_HIDE => dispatch(hwnd, Event::HideForTenMinutes),
+        #[cfg(feature = "skydive")]
+        tray::SKYDIVE => skydive::open(hwnd),
         tray::OBSIDIAN => change_skin(skins::Request::Select(Preset::Obsidian)),
         tray::MONOCHROME => change_skin(skins::Request::Select(Preset::Monochrome)),
         tray::RESTORE => change_skin(skins::Request::Restore),
@@ -639,6 +643,11 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
     // the creating thread. Raw input always passes through DefWindowProc cleanup.
     unsafe {
         match message {
+            #[cfg(feature = "skydive")]
+            skydive::FINISHED => {
+                skydive::finish(wp != 0);
+                return 0;
+            }
             WM_GETOBJECT if lp as i32 == accessibility::ROOT => {
                 return TREE.with(|tree| tree.respond(hwnd, wp, lp));
             }

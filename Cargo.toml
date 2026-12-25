@@ -4,6 +4,9 @@ version = "0.1.0-rc.3"
 edition = "2024"
 publish = false
 
+[features]
+skydive = ["windows/Win32_UI_Shell"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }

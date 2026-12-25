@@ -17,6 +17,8 @@ pub const OBSIDIAN: usize = 6;
 pub const MONOCHROME: usize = 7;
 pub const FOLDER: usize = 8;
 pub const RESTORE: usize = 9;
+#[cfg(feature = "skydive")]
+pub const SKYDIVE: usize = 10;
 const KEY_SELECT: u32 = NIN_SELECT | 1;
 
 fn icon_data(hwnd: HWND) -> NOTIFYICONDATAW {
@@ -105,6 +107,31 @@ pub fn requested(lp: LPARAM) -> bool {
     matches!(lp as u16 as u32, WM_CONTEXTMENU | NIN_SELECT | KEY_SELECT)
 }
 
+#[cfg(feature = "skydive")]
+fn append_skydive(menu: HMENU, state: super::skydive::Status) {
+    use super::skydive::Status;
+    // SAFETY: the caller owns the live popup. All labels are static.
+    unsafe {
+        match state {
+            Status::Ready => {
+                AppendMenuW(menu, MF_STRING, SKYDIVE, w!("Open Sky&dive"));
+            }
+            Status::Opening => {
+                AppendMenuW(menu, MF_STRING | MF_GRAYED, SKYDIVE, w!("Opening Skydive…"));
+            }
+            Status::Unavailable => {
+                AppendMenuW(menu, MF_STRING, SKYDIVE, w!("Retry Sky&dive"));
+                AppendMenuW(
+                    menu,
+                    MF_STRING | MF_GRAYED,
+                    0,
+                    w!("Couldn’t open Skydive. Check ChatGPT for Windows."),
+                );
+            }
+        }
+    }
+}
+
 pub fn popup(hwnd: HWND, point: POINT, visible: bool, appearance: &Snapshot) -> usize {
     // SAFETY: The menu and static UTF-16 labels outlive TrackPopupMenu's
     // nested message loop. TPM_RETURNCMD returns the chosen entry directly.
@@ -117,6 +144,8 @@ pub fn popup(hwnd: HWND, point: POINT, visible: bool, appearance: &Snapshot) -> 
         AppendMenuW(menu, MF_STRING, VISIBILITY, visibility);
         AppendMenuW(menu, MF_STRING, TEMPORARY_HIDE, w!("Hide for &10 minutes"));
         AppendMenuW(menu, MF_STRING, KEYBOARD, w!("&Keyboard controls"));
+        #[cfg(feature = "skydive")]
+        append_skydive(menu, super::skydive::status());
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         if let Some(error) = &appearance.error {
             let text = format!("{} — {error}", appearance.preset.folder());
@@ -167,5 +196,37 @@ pub fn popup(hwnd: HWND, point: POINT, visible: bool, appearance: &Snapshot) -> 
         DestroyMenu(menu);
         PostMessageW(hwnd, WM_NULL, 0, 0);
         choice as usize
+    }
+}
+
+#[cfg(all(test, feature = "skydive"))]
+#[test]
+fn skydive_menu_has_a_unique_mnemonic_and_disables_duplicate_launches() {
+    use super::skydive::Status;
+    for (status, label, count) in [
+        (Status::Ready, "Open Sky&dive", 1),
+        (Status::Opening, "Opening Skydive…", 1),
+        (Status::Unavailable, "Retry Sky&dive", 2),
+    ] {
+        // SAFETY: inspect an owned, undisplayed Win32 popup and release it here.
+        unsafe {
+            let menu = CreatePopupMenu();
+            assert!(!menu.is_null());
+            append_skydive(menu, status);
+            let mut text = [0u16; 64];
+            let n = GetMenuStringW(
+                menu,
+                SKYDIVE as u32,
+                text.as_mut_ptr(),
+                text.len() as i32,
+                MF_BYCOMMAND,
+            );
+            let state = GetMenuState(menu, SKYDIVE as u32, MF_BYCOMMAND);
+            let items = GetMenuItemCount(menu);
+            DestroyMenu(menu);
+            assert_eq!(items, count);
+            assert_eq!(String::from_utf16_lossy(&text[..n as usize]), label);
+            assert_eq!(state & MF_GRAYED != 0, status == Status::Opening);
+        }
     }
 }
