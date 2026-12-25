@@ -4,5 +4,5 @@
 # Markdown uses two trailing spaces for a hard line break.
 *.md whitespace=-blank-at-eol
 # Retain the captured bytes and whitespace in the original test records.
-implementation/evidence/* -text
+implementation/evidence/* -text whitespace=cr-at-eol
 implementation/evidence/*.log -whitespace

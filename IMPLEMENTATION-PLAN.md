@@ -1,8 +1,8 @@
 # INV Island 0.1 implementation plan
 
-**25 December 2026** · The [M5 Windows RC2 candidate](implementation/M5-portable-release.md) is built and measured. Release acceptance remains open. See the [handoff](HANDOFF.md) and [five-session review](implementation/M5-daily-review.md).
+**25 December 2026** · The [M5 Windows RC3 candidate](implementation/M5-rc3-ui.md) is built. [Release acceptance](implementation/RC3-acceptance.md) remains open. See the [handoff](HANDOFF.md) and [five-session review](implementation/M5-daily-review.md).
 
-The [product requirements](INV-Island-PRD.md) define the release. Start with [M0. Window experiment](implementation/M0-window-experiment.md). Each task below has an ID, a dependency, a deliverable and a check that can be reviewed before moving on.
+The [product requirements](INV-Island-PRD.md) define the release. The milestone sequence below describes the original plan. Resume at M5 using the current handoff.
 
 ## Milestone sequence
 
