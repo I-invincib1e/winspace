@@ -110,7 +110,6 @@ impl Tree {
         if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
             return;
         }
-        let (content, origin) = geometry.fit(panel);
         let mut state = self.0.lock().unwrap();
         state.window = hwnd as isize;
         state.bounds = UiaRect {
@@ -135,8 +134,11 @@ impl Tree {
         }
         state.name = name;
         let previous = std::mem::take(&mut state.items);
-        for button in &panel.buttons {
-            let bounds = content.rect(button.bounds);
+        let mut focused = None;
+        for (index, button) in panel.buttons.iter().enumerate() {
+            let Some(bounds) = geometry.button_rect(panel, button) else {
+                continue;
+            };
             // Retire the old identity when an action or player changes, even
             // if its replacement occupies the exact same position.
             let id = previous
@@ -152,12 +154,15 @@ impl Tree {
                     state.last_id = state.last_id.checked_add(1).unwrap_or(1);
                     state.last_id
                 });
+            if focus == Some(index) {
+                focused = Some(id);
+            }
             state.items.push(Item {
                 id,
                 button: *button,
                 bounds: UiaRect {
-                    left: (rect.left + origin.x + bounds.left).into(),
-                    top: (rect.top + origin.y + bounds.top).into(),
+                    left: (rect.left + bounds.left).into(),
+                    top: (rect.top + bounds.top).into(),
                     width: (bounds.right - bounds.left).into(),
                     height: (bounds.bottom - bounds.top).into(),
                 },
@@ -168,7 +173,6 @@ impl Tree {
             .iter()
             .map(|i| i.id)
             .ne(state.items.iter().map(|i| i.id));
-        let focused = focus.and_then(|i| state.items.get(i).map(|v| v.id));
         let moved = state.focus != focused;
         state.focus = focused;
         drop(state);

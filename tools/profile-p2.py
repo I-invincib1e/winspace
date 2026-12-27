@@ -1,4 +1,4 @@
-"""Phase 2 (P2.1) CPU, memory, allocation, GDI handle, and animation profiler.
+"""Phase 2 CPU, memory, allocation, GDI handle, and animation profiler.
 Runs on Windows using Python 3 stdlib + Win32 ctypes (no third-party deps).
 Zero personal data is read or emitted; track changes use synthetic payloads.
 """
@@ -272,6 +272,7 @@ PROFILE_COLS = []
 class IslandRunner:
     def __init__(self, exe: Path, profile=True, stdin_mode=True):
         self.exe = exe
+        self.profile = profile
         self.tempdir = tempfile.TemporaryDirectory(prefix="inv-p2-")
         args = [str(exe), "--test-desktop", "--trace-frames"]
         if profile:
@@ -331,6 +332,22 @@ class IslandRunner:
     def last_frame(self):
         with self.lock:
             return self.frames[-1] if self.frames else None
+
+    def settled(self, start, width):
+        # The frame timestamp precedes UIA publication and the profile line.
+        # Wait for both or we can lose the cost of the last (largest) frame.
+        with self.lock:
+            return (
+                len(self.frames) > start
+                and self.frames[-1][3] == 0
+                and self.frames[-1][1] == width
+                and (not self.profile or len(self.profiles) == len(self.frames))
+            )
+
+    def wait_layout(self, command, width):
+        start, _ = self.counts()
+        self.send(command)
+        wait_for(lambda: self.settled(start, width))
 
     def close(self):
         try:
@@ -443,13 +460,7 @@ def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w
             else:
                 body_click(runner.hwnd, runner.proc)
             target_w = expanded_w if expand else compact_w
-            wait_for(
-                lambda: (lf := runner.last_frame()) is not None
-                and lf[3] == 0
-                and lf[1] == target_w
-                and runner.counts()[0] > f0,
-                timeout=3.0,
-            )
+            wait_for(lambda: runner.settled(f0, target_w), timeout=3.0)
             f_slice, p_slice = runner.slice_frames(f0, p0)
             traces.append(f_slice)
             profs.extend(p_slice)
@@ -461,6 +472,8 @@ def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w
     mem_samples.append(runner.mon.sample())
     return dict(
         cycles=cycles,
+        dpi_values=sorted({p["dpi"] for p in profs}),
+        cover_frames=sum(p["cover"] for p in profs),
         elapsed_s=round(elapsed, 3),
         cpu_s=round(cpu_delta, 6),
         cpu_pct=round(100.0 * cpu_delta / max(elapsed, 1e-6) / os.cpu_count(), 4),
@@ -532,7 +545,7 @@ def run_timer_ticks(runner: IslandRunner, ticks: int, label: str):
     f0, p0 = runner.counts()
     cpu0 = runner.mon.cpu_seconds()
     t0 = clock()
-    wait_for(lambda: runner.counts()[0] >= f0 + ticks, timeout=ticks + 5.0)
+    wait_for(lambda: runner.counts()[1] >= p0 + ticks, timeout=ticks + 5.0)
     elapsed = clock() - t0
     cpu_delta = runner.mon.cpu_seconds() - cpu0
     frames, profs = runner.slice_frames(f0, p0)
@@ -548,9 +561,7 @@ def run_timer_ticks(runner: IslandRunner, ticks: int, label: str):
 
 def run_track_changes(runner: IslandRunner, changes: int, expanded: bool):
     if expanded:
-        f0, _ = runner.counts()
-        runner.send("pointer click")
-        wait_for(lambda: runner.counts()[0] > f0 and runner.last_frame()[3] == 0, timeout=2.0)
+        runner.wait_layout("pointer click", 372)
     f0, p0 = runner.counts()
     cpu0 = runner.mon.cpu_seconds()
     t0 = clock()
@@ -561,7 +572,7 @@ def run_track_changes(runner: IslandRunner, changes: int, expanded: bool):
         cover = 1 if i % 2 == 0 else 0
         artist = 1 if i % 3 != 2 else 0
         runner.send(f"track {i + 1} {cover} {1 if i % 2 == 0 else 0} {artist}")
-        wait_for(lambda: runner.counts()[0] > sf, timeout=2.0)
+        wait_for(lambda: runner.settled(sf, 372 if expanded else 216), timeout=2.0)
         _, p_slice = runner.slice_frames(sf, sp)
         if cover:
             cover_profs.extend(p_slice)
@@ -572,9 +583,7 @@ def run_track_changes(runner: IslandRunner, changes: int, expanded: bool):
     cpu_delta = runner.mon.cpu_seconds() - cpu0
     _, all_profs = runner.slice_frames(f0, p0)
     if expanded:
-        f1, _ = runner.counts()
-        runner.send("pointer click")
-        wait_for(lambda: runner.counts()[0] > f1 and runner.last_frame()[3] == 0, timeout=2.0)
+        runner.wait_layout("pointer click", 216)
     return dict(
         expanded=expanded,
         changes=changes,
@@ -718,6 +727,7 @@ def main():
     profile_exe = args.profile_exe.resolve(strict=True)
     report = dict(
         started=time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        private_desktop=bool(os.environ.get("INV_M5_DESKTOP")),
         environment=host_environment(),
         profile_exe=str(profile_exe),
         profile_sha256=hashlib.sha256(profile_exe.read_bytes()).hexdigest(),
@@ -754,8 +764,7 @@ def main():
 
         # 3b. Synthetic Media + Focus + Cover setup
         r.send("track 1 1 1 1")
-        r.send("timer start")
-        sleep(0.15)
+        r.wait_layout("timer start", 264)
 
         # 3c. 30 cycles Music+Focus (264x36 <-> 372x144) Obsidian
         print("  30 cycles Music+Focus+Cover (Obsidian)...", flush=True)
@@ -768,31 +777,24 @@ def main():
         # 3e. Timer ticks across Compact Music+Focus, Expanded, and Compact Focus-only
         print("  Timer ticks...", flush=True)
         report["timer_ticks_compact_media_focus"] = run_timer_ticks(r, 15, "MusicAndFocus 264x36")
-        f0, _ = r.counts()
-        r.send("pointer click")
-        wait_for(lambda: r.counts()[0] > f0 and r.last_frame()[3] == 0, timeout=2.0)
+        r.wait_layout("pointer click", 372)
         report["timer_ticks_expanded_media_focus"] = run_timer_ticks(r, 15, "Expanded 372x144")
-        f1, _ = r.counts()
-        r.send("pointer click")
-        wait_for(lambda: r.counts()[0] > f1 and r.last_frame()[3] == 0, timeout=2.0)
-        r.send("clear_media")
-        sleep(0.1)
+        r.wait_layout("pointer click", 264)
+        r.wait_layout("clear_media", 144)
         report["timer_ticks_compact_focus_only"] = run_timer_ticks(r, 15, "Focus 144x36")
-        r.send("timer cancel")
-        sleep(0.1)
+        r.wait_layout("timer cancel", 96)
 
         # 3f. Track changes (30 compact + 30 expanded)
         print("  Track changes (compact & expanded)...", flush=True)
-        r.send("track 1 1 1 1")
-        sleep(0.1)
+        # Use a distinct ID so the first measured track is a real change.
+        r.wait_layout("track 0 1 1 1", 216)
         report["track_changes_compact"] = run_track_changes(r, 30, expanded=False)
         report["track_changes_expanded"] = run_track_changes(r, 30, expanded=True)
 
-        # 3g. Rapid reversals at 10% (~18ms), 50% (~90ms), 90% (~162ms) on Media+Focus (264x36 <-> 372x144)
-        print("  Rapid reversals (18ms, 90ms, 162ms)...", flush=True)
+        # 3g. Preserve P2.1 delays for the early, middle and late reversals.
+        print("  Rapid reversals (22ms, 90ms, 155ms)...", flush=True)
         r.send("track 2 1 1 1")
-        r.send("timer start")
-        sleep(0.1)
+        r.wait_layout("timer start", 264)
         report["reversals_10pct_22ms"] = run_reversals(r, 22, 10, 372, 264)
         report["reversals_50pct_90ms"] = run_reversals(r, 90, 10, 372, 264)
         report["reversals_90pct_155ms"] = run_reversals(r, 155, 10, 372, 264)
@@ -800,19 +802,24 @@ def main():
 
         # 3h. DPI scaling comparison (100%=96, 125%=120, 150%=144) on 15 cycles Media+Focus Obsidian
         print("  DPI scaling comparison (96, 120, 144)...", flush=True)
+        # The final track-change trial requests a placeholder. Restore the
+        # cover explicitly before measuring the artwork workload.
+        r.wait_layout("track 1 1 1 1", 264)
         dpi_results = {}
         for dpi_val in (96, 120, 144):
-            r.send(f"dpi {dpi_val}")
-            sleep(0.1)
-            dpi_results[str(dpi_val)] = run_open_close(r, 15, 264, 372, use_stdin=True)
-        r.send(f"dpi {report['environment']['dpi']}")
-        sleep(0.1)
+            r.wait_layout(f"dpi {dpi_val}", 264)
+            trial = run_open_close(r, 15, 264, 372, use_stdin=True)
+            if trial["dpi_values"] != [dpi_val]:
+                raise RuntimeError(f"Unexpected DPI during {dpi_val} trial")
+            if trial["cover_frames"] != trial["phases"]["total_us"]["n"]:
+                raise RuntimeError(f"Missing cover at {dpi_val} DPI")
+            dpi_results[str(dpi_val)] = trial
+        r.wait_layout(f"dpi {report['environment']['dpi']}", 264)
         report["dpi_comparison_media_focus"] = dpi_results
 
         # 3i. Monochrome skin comparison (solid surface, no artwork, instant transitions -> compare render cost)
         print("  Monochrome comparison...", flush=True)
-        r.send("skin monochrome")
-        sleep(0.1)
+        r.wait_layout("skin monochrome", 264)
         report["cycles_30_media_focus_monochrome"] = run_open_close(r, 30, 264, 372, use_stdin=True)
         r.send("skin obsidian")
         r.send("clear_media")
@@ -828,7 +835,7 @@ def main():
     # 4. Measure 4 additional launches for 5-launch startup median
     print("Measuring startup across 4 more launches...", flush=True)
     for _ in range(4):
-        lr = IslandRunner(profile_exe, profile=False, stdin_mode=False)
+        lr = IslandRunner(profile_exe, profile=True, stdin_mode=True)
         try:
             report["launches_ms"].append(round(lr.launch_ms, 2))
         finally:
@@ -839,7 +846,7 @@ def main():
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"Saved P2.1 profile report to {args.output}", flush=True)
+    print(f"Saved Phase 2 profile report to {args.output}", flush=True)
 
 
 if __name__ == "__main__":

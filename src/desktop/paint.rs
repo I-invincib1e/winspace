@@ -410,7 +410,6 @@ fn render_profiled(
         };
         let mut raster_total = 0u64;
         {
-            let mask = std::slice::from_raw_parts(mask_bits.cast::<u32>(), count);
             let mut canvas = Raster {
                 pixels,
                 width: width as usize,
@@ -473,6 +472,9 @@ fn render_profiled(
                     raster_total += us;
                 }
                 let t_ink = probe.is_some().then(std::time::Instant::now);
+                // Borrow only after GDI has flushed this layer. The next
+                // layer clears and writes to the same mask bitmap.
+                let mask = std::slice::from_raw_parts(mask_bits.cast::<u32>(), count);
                 for label in &layer.labels {
                     if matches!(label.font, Font::Symbol(_)) {
                         continue;

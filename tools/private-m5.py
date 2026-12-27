@@ -433,6 +433,10 @@ if __name__ == "__main__":
                     s.gui.DestroyWindow(s.ed)
                 elif mode == "focus":
                     coding(Path(exe).resolve(strict=True), Path(sys.argv[5]))
+                elif mode == "profile":
+                    script = Path(__file__).with_name("profile-p2.py")
+                    sys.argv = [str(script), exe, *sys.argv[5:]]
+                    runpy.run_path(str(script), run_name="__main__")
                 elif mode == "benchmark":
                     pilot = ["--pilot"] if sys.argv[6:] == ["--pilot"] else []
                     sys.argv = ["benchmark-m5.py", exe, sys.argv[5], "--private", *pilot]

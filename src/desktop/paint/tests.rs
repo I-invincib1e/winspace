@@ -437,6 +437,13 @@ fn crossfade_blends_native_layers_and_keeps_transparent_corners() {
         view.advance(Duration::from_millis(90));
         assert!(view.outgoing_alpha() > 0.);
         assert!(view.incoming_alpha() > 0.);
+        let title = |p: &Panel| {
+            let label = p.labels.iter().find(|l| l.text == media.title).unwrap();
+            let rect = view.rect(label.bounds);
+            let y = view.layer_origin(p).y;
+            (y + rect.top, y + rect.bottom)
+        };
+        assert!(title(&compact).0 >= title(&expanded).1);
         let cross = pixels_layers(view, &expanded, Some(&compact), Feedback::default(), &skin);
         let old_at_mid = pixels_layers(view, &compact, None, Feedback::default(), &skin);
         let new_at_mid = pixels_layers(view, &expanded, None, Feedback::default(), &skin);
@@ -459,6 +466,27 @@ fn crossfade_blends_native_layers_and_keeps_transparent_corners() {
         let end = pixels_layers(view, &expanded, Some(&compact), Feedback::default(), &skin);
         let new_only = pixels_layers(view, &expanded, None, Feedback::default(), &skin);
         assert_eq!(end, new_only, "end matches the incoming layer at {dpi} DPI");
+
+        if std::env::var_os("INV_UI_PREVIEW").is_some() {
+            let mut motion = Geometry::new(dpi, compact.size);
+            motion.animate_to(expanded.size, Duration::ZERO, duration);
+            for ms in (0..=180).step_by(10) {
+                motion.advance(Duration::from_millis(ms));
+                let data = pixels_layers(
+                    motion,
+                    &expanded,
+                    Some(&compact),
+                    Feedback::default(),
+                    &skin,
+                );
+                preview(
+                    &format!("motion-{dpi}-{ms:03}"),
+                    motion.px(motion.size.width) as usize,
+                    motion.px(motion.size.height) as usize,
+                    &data,
+                );
+            }
+        }
     }
 }
 

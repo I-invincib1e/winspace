@@ -5,7 +5,7 @@ use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForSystem, MDT_EFFECTIVE_DPI};
 
-use super::panel::{Action, Bounds, Panel, Size};
+use super::panel::{Action, Bounds, Button, Panel, Size};
 
 // The old and new layouts crossfade briefly around the midpoint while the
 // shell itself resizes continuously.
@@ -164,15 +164,23 @@ impl Geometry {
     }
 
     /// Native-scale layout origin for a layer inside the resizing shell.
-    /// Expanded media panels stay top-anchored so their header is revealed
-    /// from the top; every other layout is centred vertically.
+    /// Keep the expanded header at the top. The compact player follows
+    /// the bottom edge so the two titles don't crossfade over each other.
     pub fn layer_origin(self, panel: &Panel) -> POINT {
+        let extra = self.px(self.size.height) - self.px(panel.size.height);
         POINT {
             x: (self.px(self.size.width) - self.px(panel.size.width)) / 2,
             y: if panel.divider {
                 0
+            } else if extra > 0
+                && panel
+                    .buttons
+                    .iter()
+                    .any(|b| matches!(b.action, Action::Media(_)))
+            {
+                extra
             } else {
-                (self.px(self.size.height) - self.px(panel.size.height)) / 2
+                extra / 2
             },
         }
     }
@@ -245,6 +253,37 @@ impl Geometry {
         (content, origin)
     }
 
+    /// Window-local bounds shared by pointer input and UI Automation. The
+    /// incoming layout can extend beyond the shell or still be invisible.
+    pub fn button_rect(self, panel: &Panel, button: &Button) -> Option<RECT> {
+        if self.outgoing() {
+            return None;
+        }
+        self.clipped_rect(panel, button)
+    }
+
+    fn clipped_rect(self, panel: &Panel, button: &Button) -> Option<RECT> {
+        let origin = self.layer_origin(panel);
+        let bounds = if panel.buttons.len() == 1
+            && matches!(
+                button.action,
+                Action::Timer(inv_island::TimerAction::Done(_))
+            ) {
+            // The compact completion mark is one large dismissal target.
+            Bounds(0, 0, panel.size.width, panel.size.height)
+        } else {
+            button.bounds
+        };
+        let r = self.rect(bounds);
+        let clipped = RECT {
+            left: (origin.x + r.left).max(0),
+            top: (origin.y + r.top).max(0),
+            right: (origin.x + r.right).min(self.px(self.size.width)),
+            bottom: (origin.y + r.bottom).min(self.px(self.size.height)),
+        };
+        (clipped.left < clipped.right && clipped.top < clipped.bottom).then_some(clipped)
+    }
+
     pub fn hit(self, panel: &Panel, point: POINT) -> Hit {
         let width = self.px(self.size.width);
         let height = self.px(self.size.height);
@@ -261,18 +300,15 @@ impl Geometry {
         if x < 0 || y < 0 || x >= layer_width || y >= layer_height {
             return Hit::Disabled;
         }
-        if let [button] = panel.buttons.as_slice()
-            && matches!(
-                button.action,
-                Action::Timer(inv_island::TimerAction::Done(_))
-            )
-        {
-            return Hit::Control(button.action);
+        if self.outgoing() && panel.size != self.out_panel {
+            return Hit::Disabled;
         }
         for button in &panel.buttons {
-            let rect = content.rect(button.bounds);
-            if (rect.left..rect.right).contains(&x) && (rect.top..rect.bottom).contains(&y) {
-                return if button.enabled {
+            if let Some(rect) = self.clipped_rect(panel, button)
+                && (rect.left..rect.right).contains(&point.x)
+                && (rect.top..rect.bottom).contains(&point.y)
+            {
+                return if button.enabled && !self.outgoing() {
                     Hit::Control(button.action)
                 } else {
                     Hit::Disabled

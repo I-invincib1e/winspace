@@ -154,15 +154,17 @@ impl Window {
         }
     }
 
-    // The outgoing layer is visual only: it fades out while resizing and must
-    // never receive pointer input or own the accessible controls.
-    fn displayed(&self) -> Option<&Panel> {
-        self.ui.panel.as_ref()
-    }
-
     fn hit(&self, point: POINT) -> Hit {
-        self.displayed()
-            .map_or(Hit::Disabled, |panel| self.geometry.hit(panel, point))
+        // A second body click can reverse a resize immediately. While the
+        // old layout dominates, its buttons are inert and mask the body.
+        let panel = if self.geometry.outgoing() {
+            &self.previous
+        } else {
+            &self.ui.panel
+        };
+        panel
+            .as_ref()
+            .map_or(Hit::Disabled, |p| self.geometry.hit(p, point))
     }
 
     fn pointer(&mut self, point: POINT, down: bool) -> (Option<Hit>, bool) {

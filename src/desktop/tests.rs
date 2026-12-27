@@ -511,6 +511,42 @@ fn motion_shares_control_positions_with_hit_testing_and_ends_at_180_ms() {
 }
 
 #[test]
+fn only_visible_buttons_have_accessible_and_clickable_bounds_during_resize() {
+    let clock = FakeClock::default();
+    let mut ui = music(&clock);
+    let compact = panel(&ui).clone();
+    step(&mut ui, &clock, Event::Pointer(Pointer::BodyClick));
+    let expanded = panel(&ui);
+    let duration = Duration::from_millis(180);
+    for dpi in [96, 120, 144] {
+        let mut g = Geometry::new(dpi, compact.size);
+        g.animate_to(expanded.size, Duration::ZERO, duration);
+        for ms in [0, 18, 72, 90, 105, 162, 180] {
+            g.advance(Duration::from_millis(ms));
+            let origin = g.layer_origin(expanded);
+            for button in &expanded.buttons {
+                let r = g.rect(button.bounds);
+                let width = g.px(g.size.width);
+                let height = g.px(g.size.height);
+                let bounds = g.button_rect(expanded, button);
+                if ms < 90 || origin.y + r.top >= height || origin.x + r.left >= width {
+                    assert!(bounds.is_none());
+                    continue;
+                }
+                let clipped = bounds.expect("visible button");
+                assert_eq!(clipped.right, (origin.x + r.right).min(width));
+                assert_eq!(clipped.bottom, (origin.y + r.bottom).min(height));
+                let point = POINT {
+                    x: (clipped.left + clipped.right) / 2,
+                    y: (clipped.top + clipped.bottom) / 2,
+                };
+                assert_eq!(g.hit(expanded, point), Hit::Control(button.action));
+            }
+        }
+    }
+}
+
+#[test]
 fn reversals_retarget_size_and_weights_without_jumps_or_overshoot() {
     let compact = Size {
         width: 264,
@@ -647,7 +683,10 @@ fn departing_layer_is_not_interactive_and_action_changes_cancel_a_press() {
         .animate_to(new.size, Duration::ZERO, Duration::from_millis(180));
     window.geometry.advance(Duration::from_millis(20));
     assert!(window.geometry.outgoing(), "outgoing alpha still dominates");
-    assert_eq!(window.displayed(), Some(&new));
+    let body = POINT { x: 100, y: 15 };
+    assert_eq!(window.hit(body), Hit::Body);
+    window.pointer(body, true);
+    assert_eq!(window.pointer(body, false).0, Some(Hit::Body));
     let r = Geometry::new(120, old.size).rect(old.buttons[0].bounds);
     let departing = POINT {
         x: (r.left + r.right) / 2,
