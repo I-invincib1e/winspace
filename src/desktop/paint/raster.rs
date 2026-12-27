@@ -1,7 +1,10 @@
 //! Paint liquid-glass surfaces and glyphs into a top-down, premultiplied BGRA
 //! canvas. Each shape is clipped to its own bounds. Distances are in device
 //! pixels unless multiplied by `dip`.
+use std::cell::RefCell;
 use std::f32::consts::{PI, TAU};
+use std::rc::Rc;
+use std::sync::{Arc, Weak};
 use windows_sys::Win32::Foundation::{POINT, RECT};
 
 use super::super::media::EDGE;
@@ -31,8 +34,158 @@ pub(super) struct Ambient {
     secondary_gain: f32,
 }
 
+struct AmbientEntry {
+    source: Weak<[u8]>,
+    tones: (Rgb, Rgb),
+    stamp: u64,
+}
+
+struct ArtOverlay {
+    width: usize,
+    height: usize,
+    premul: Box<[Premul]>,
+    opaque: Box<[u32]>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ArtKey {
+    width: i32,
+    height: i32,
+    dip_bits: u32,
+    highlight: Color,
+    background: Option<Color>,
+}
+
+struct ArtEntry {
+    source: Option<Weak<[u8]>>,
+    key: ArtKey,
+    stamp: u64,
+    overlay: Rc<ArtOverlay>,
+}
+
+impl ArtEntry {
+    fn cover_alive(&self) -> bool {
+        self.source.as_ref().is_none_or(|w| w.strong_count() > 0)
+    }
+}
+
+struct ArtCache {
+    clock: u64,
+    ambient: Vec<AmbientEntry>,
+    art: Vec<ArtEntry>,
+}
+
+impl ArtCache {
+    const fn new() -> Self {
+        Self {
+            clock: 0,
+            ambient: Vec::new(),
+            art: Vec::new(),
+        }
+    }
+
+    fn prune_dead(&mut self) {
+        self.ambient.retain(|e| e.source.strong_count() > 0);
+        self.art.retain(ArtEntry::cover_alive);
+    }
+
+    fn tones(&mut self, pixels: &Arc<[u8]>) -> Option<(Rgb, Rgb)> {
+        self.prune_dead();
+        let ptr = Arc::as_ptr(pixels);
+        if let Some(entry) = self
+            .ambient
+            .iter_mut()
+            .find(|e| std::ptr::eq(e.source.as_ptr(), ptr))
+        {
+            self.clock = self.clock.wrapping_add(1);
+            entry.stamp = self.clock;
+            return Some(entry.tones);
+        }
+        let tones = cover_tones(pixels)?;
+        if self.ambient.len() >= 4
+            && let Some((oldest, _)) = self.ambient.iter().enumerate().min_by_key(|(_, e)| e.stamp)
+        {
+            self.ambient.swap_remove(oldest);
+        }
+        self.clock = self.clock.wrapping_add(1);
+        self.ambient.push(AmbientEntry {
+            source: Arc::downgrade(pixels),
+            tones,
+            stamp: self.clock,
+        });
+        Some(tones)
+    }
+
+    fn get_or_build(
+        &mut self,
+        source: Option<&Arc<[u8]>>,
+        key: ArtKey,
+        build: impl FnOnce() -> ArtOverlay,
+    ) -> Rc<ArtOverlay> {
+        self.prune_dead();
+        let src_ptr = source.map(Arc::as_ptr);
+        if let Some(entry) = self.art.iter_mut().find(|e| {
+            e.key == key
+                && match (&e.source, src_ptr) {
+                    (Some(w), Some(p)) => std::ptr::eq(w.as_ptr(), p),
+                    (None, None) => true,
+                    _ => false,
+                }
+        }) {
+            self.clock = self.clock.wrapping_add(1);
+            entry.stamp = self.clock;
+            return Rc::clone(&entry.overlay);
+        }
+        let overlay = Rc::new(build());
+        if self.art.len() >= 8
+            && let Some((oldest, _)) = self.art.iter().enumerate().min_by_key(|(_, e)| e.stamp)
+        {
+            self.art.swap_remove(oldest);
+        }
+        self.clock = self.clock.wrapping_add(1);
+        self.art.push(ArtEntry {
+            source: source.map(Arc::downgrade),
+            key,
+            stamp: self.clock,
+            overlay: Rc::clone(&overlay),
+        });
+        overlay
+    }
+}
+
+thread_local! {
+    static ART_CACHE: RefCell<ArtCache> = const { RefCell::new(ArtCache::new()) };
+}
+
+pub(super) fn clear_caches() {
+    ART_CACHE.with_borrow_mut(|c| {
+        c.ambient.clear();
+        c.art.clear();
+    });
+}
+
 impl Ambient {
     pub fn new(artwork: Option<&Artwork>, skin: &Skin) -> Self {
+        let tones = match artwork {
+            Some(Artwork::Cover(pixels)) => ART_CACHE.with_borrow_mut(|c| c.tones(pixels)),
+            _ => {
+                ART_CACHE.with_borrow_mut(ArtCache::prune_dead);
+                None
+            }
+        };
+        Self::from_tones(tones, skin)
+    }
+
+    #[cfg(test)]
+    pub(super) fn uncached(artwork: Option<&Artwork>, skin: &Skin) -> Self {
+        let tones = match artwork {
+            Some(Artwork::Cover(pixels)) => cover_tones(pixels),
+            _ => None,
+        };
+        Self::from_tones(tones, skin)
+    }
+
+    fn from_tones(tones: Option<(Rgb, Rgb)>, skin: &Skin) -> Self {
         let accent = channels(skin.accent);
         let foreground = channels(skin.foreground);
         let fallback_amount = 0.58 + 0.32 * chroma(accent);
@@ -42,10 +195,7 @@ impl Ambient {
             primary_gain: 0.13 * fallback_amount,
             secondary_gain: 0.09 * fallback_amount,
         };
-        let Some(Artwork::Cover(pixels)) = artwork else {
-            return fallback;
-        };
-        let Some((a, b)) = cover_tones(pixels) else {
+        let Some((a, b)) = tones else {
             return fallback;
         };
         let amount = (0.72 + 0.32 * chroma(a).max(chroma(b))).min(1.);
@@ -523,6 +673,227 @@ impl Raster<'_> {
         pressed: bool,
         focused: bool,
     ) {
+        if !focused && kind == ControlKind::Disabled {
+            return;
+        }
+        let w = (rect.right - rect.left) as f32;
+        let h = (rect.bottom - rect.top) as f32;
+        if w <= 0. || h <= 0. || self.width == 0 || self.blend <= 0. {
+            return;
+        }
+        let dip = self.dip;
+        let radius = h * 0.5;
+        let light = light_theme(self.skin.background);
+        let theme_bg = channels(self.skin.background);
+        let accent = channels(self.skin.accent);
+        let fg = channels(self.skin.foreground);
+        let solid = self.skin.solid_surface();
+        if focused {
+            let gap = (3.5 * dip).round().max(2.) as i32;
+            let ring = expand(rect, gap);
+            let rw = (ring.right - ring.left) as f32;
+            let rh = (ring.bottom - rect.top + gap) as f32;
+            let _ = rh;
+            let rh = (ring.bottom - ring.top) as f32;
+            let reach = (3.0 * dip).round().max(2.) as i32;
+            let outer = expand(ring, reach);
+            let ring_radius = radius + gap as f32;
+            let ring_ink = if light { fg } else { mix(fg, white(), 0.55) };
+            let ring_w = (1.45 * dip).max(1.5);
+            let off_x = (outer.left - ring.left) as f32;
+            let off_y = (outer.top - ring.top) as f32;
+            self.region(outer, |x, y, base| {
+                if base == 0 {
+                    return base;
+                }
+                let lx = x + off_x;
+                let ly = y + off_y;
+                let depth = rounded_depth(lx, ly, rw, rh, ring_radius);
+                let mut d = load(base);
+                if depth < 0.5 {
+                    let halo = ((depth - 0.5) / (2.2 * dip)).exp() * 0.30;
+                    over(&mut d, accent, halo * smoothstep(-reach as f32, 0., depth));
+                }
+                let band = smoothstep(-0.5, 0.5, depth)
+                    * (1. - smoothstep(ring_w - 0.5, ring_w + 0.5, depth));
+                over(&mut d, ring_ink, band * 0.96);
+                let beyond = (depth - ring_w).max(0.);
+                over(
+                    &mut d,
+                    accent,
+                    (-beyond / (1.6 * dip)).exp() * 0.24 * smoothstep(-0.5, 0.5, depth),
+                );
+                store(d)
+            });
+        }
+        if kind == ControlKind::Disabled {
+            return;
+        }
+
+        // Glow falls outside the body only; the body pass covers the inside.
+        if !solid && matches!(kind, ControlKind::Accent | ControlKind::Prominent) {
+            let reach = (8.0 * dip).round().max(6.) as i32;
+            let outer = expand(rect, reach);
+            let strength = if pressed {
+                0.035
+            } else if hot {
+                0.22
+            } else {
+                0.09
+            };
+            let falloff = (2.2 * dip).max(2.);
+            let off_x = (outer.left - rect.left) as f32;
+            let off_y = (outer.top - rect.top) as f32;
+            let glow_r = radius.min(w * 0.5).min(h * 0.5).max(0.);
+            self.region(outer, |x, y, base| {
+                let lx = x + off_x;
+                let ly = y + off_y;
+                if (lx >= glow_r && lx <= w - glow_r && ly >= 0. && ly <= h) || base == 0 {
+                    return base;
+                }
+                let depth = rounded_depth(lx, ly, w, h, radius);
+                // Keep the bloom inside the island silhouette so its corners
+                // stay fully transparent for click-through.
+                if depth >= 0. {
+                    return base;
+                }
+                let mut d = load(base);
+                // `depth` is negative outside the lens, so this decays outward.
+                over(&mut d, accent, (depth / falloff).exp() * strength);
+                store(d)
+            });
+        }
+
+        // Keep the centre of each control quiet so icons remain easy to read.
+        // Only the perimeter catches the directional light.
+        let lift = if pressed {
+            0.015
+        } else if hot {
+            0.10
+        } else {
+            0.
+        };
+        let plain_accent = solid || self.skin.on_accent.contrast(self.skin.accent) < 7.;
+        let edge_factor = if pressed { 0.12 } else { 0.07 };
+        let surface_rgb = channels(self.skin.surface);
+        let glass_tone = if kind == ControlKind::Prominent {
+            mix(fg, accent, 0.42)
+        } else {
+            fg
+        };
+        let hot_edge = if kind == ControlKind::Accent {
+            theme_bg
+        } else {
+            fg
+        };
+        let border_limit = if solid && hot {
+            2. * dip
+        } else if !solid {
+            2.5 * dip
+        } else {
+            0.
+        };
+        let left = rect.left + self.origin.x;
+        let top = rect.top + self.origin.y;
+        let rw = rect.right - rect.left;
+        let rh = rect.bottom - rect.top;
+        let height = self.pixels.len() / self.width;
+        let start_col = left.clamp(0, self.width as i32);
+        let end_col = (left + rw).clamp(0, self.width as i32);
+        let start_row = top.clamp(0, height as i32);
+        let end_row = (top + rh).clamp(0, height as i32);
+        let full_blend = self.blend >= 1.;
+        for row in start_row..end_row {
+            let y = (row - top) as f32 + 0.5;
+            let top_v = 1. - y / h;
+            let row_fill = match kind {
+                ControlKind::Accent => Some(if plain_accent {
+                    accent
+                } else {
+                    let color = mix(accent, theme_bg, edge_factor * (1. - top_v));
+                    mix(color, white(), 0.048 * top_v * top_v + lift)
+                }),
+                ControlKind::Clear | ControlKind::Prominent if solid => Some(surface_rgb),
+                _ => None,
+            };
+            let row_packed = row_fill.map(|f| store([f[0], f[1], f[2], 1.]));
+            let row_alpha = if row_fill.is_none() {
+                let amount = if kind == ControlKind::Prominent {
+                    0.135 + 0.09 * top_v
+                } else {
+                    0.038 + 0.045 * top_v
+                };
+                amount + lift
+            } else {
+                0.
+            };
+            let line = row as usize * self.width;
+            for col in start_col..end_col {
+                let pixel = &mut self.pixels[line + col as usize];
+                if *pixel == 0 {
+                    continue;
+                }
+                let x = (col - left) as f32 + 0.5;
+                let depth = rounded_depth(x, y, w, h, radius);
+                let coverage = (depth + 0.5).clamp(0., 1.);
+                if coverage == 0. {
+                    continue;
+                }
+                if full_blend && depth >= border_limit && coverage >= 1. {
+                    if let Some(packed) = row_packed {
+                        *pixel = packed;
+                        continue;
+                    }
+                    let base = *pixel;
+                    let mut d = load(base);
+                    over(&mut d, glass_tone, row_alpha);
+                    *pixel = store(d);
+                    continue;
+                }
+                let base = *pixel;
+                let mut d = load(base);
+                let mut control = if let Some(fill) = row_fill {
+                    [fill[0], fill[1], fill[2], 1.]
+                } else {
+                    let mut c = d;
+                    over(&mut c, glass_tone, row_alpha);
+                    c
+                };
+                if solid && hot {
+                    over(
+                        &mut control,
+                        hot_edge,
+                        (1. - smoothstep(0., 2. * dip, depth)) * 0.65,
+                    );
+                } else if !solid && depth < 2.5 * dip {
+                    let lit = lit(rounded_normal(x, y, w, h, radius));
+                    let rim = 1. - smoothstep(0., 1.25 * dip, depth);
+                    let wall = 1. - smoothstep(0., 2.5 * dip, depth);
+                    over(&mut control, white(), wall * 0.06 * lit);
+                    over(&mut control, white(), rim * (0.09 + lit * 0.34));
+                    over(&mut control, [0.; 3], rim * (1. - lit) * 0.21);
+                }
+                if coverage < 1. {
+                    for (out, c) in d.iter_mut().zip(control) {
+                        *out += (c - *out) * coverage;
+                    }
+                    *pixel = blend_pixel(base, store(d), self.blend);
+                } else {
+                    *pixel = blend_pixel(base, store(control), self.blend);
+                }
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub fn control_reference(
+        &mut self,
+        rect: RECT,
+        kind: ControlKind,
+        hot: bool,
+        pressed: bool,
+        focused: bool,
+    ) {
         let w = (rect.right - rect.left) as f32;
         let h = (rect.bottom - rect.top) as f32;
         if w <= 0. || h <= 0. {
@@ -572,7 +943,6 @@ impl Raster<'_> {
             });
         }
 
-        // Glow falls outside the body only; the body pass covers the inside.
         if !solid && matches!(kind, ControlKind::Accent | ControlKind::Prominent) {
             let reach = (8.0 * dip).round().max(6.) as i32;
             let outer = expand(rect, reach);
@@ -590,20 +960,15 @@ impl Raster<'_> {
                 let lx = x + off_x;
                 let ly = y + off_y;
                 let depth = rounded_depth(lx, ly, w, h, radius);
-                // Keep the bloom inside the island silhouette so its corners
-                // stay fully transparent for click-through.
                 if depth >= 0. || base == 0 {
                     return base;
                 }
                 let mut d = load(base);
-                // `depth` is negative outside the lens, so this decays outward.
                 over(&mut d, accent, (depth / falloff).exp() * strength);
                 store(d)
             });
         }
 
-        // Keep the centre of each control quiet so icons remain easy to read.
-        // Only the perimeter catches the directional light.
         let lift = if pressed {
             0.015
         } else if hot {
@@ -647,8 +1012,6 @@ impl Raster<'_> {
                 ControlKind::Disabled => return base,
             }
             if solid && hot {
-                // A defined inner edge also works on the white action in
-                // Monochrome, where increasing brightness has no effect.
                 let edge = if kind == ControlKind::Accent {
                     theme_bg
                 } else {
@@ -714,6 +1077,102 @@ impl Raster<'_> {
     }
 
     pub fn artwork(&mut self, rect: RECT, artwork: &Artwork) {
+        let rw = rect.right - rect.left;
+        let rh = rect.bottom - rect.top;
+        let side = rw.min(rh);
+        if side <= 0 || self.width == 0 || self.blend <= 0. {
+            return;
+        }
+        let dip = self.dip;
+        let (paint_rect, overlay) = match artwork {
+            Artwork::Cover(pixels) if pixels.len() == EDGE * EDGE * 4 => {
+                let key = ArtKey {
+                    width: rw,
+                    height: rh,
+                    dip_bits: dip.to_bits(),
+                    highlight: self.skin.highlight,
+                    background: None,
+                };
+                let overlay = ART_CACHE.with_borrow_mut(|c| {
+                    c.get_or_build(Some(pixels), key, || {
+                        build_cover_overlay(pixels, rw, rh, dip, self.skin.highlight)
+                    })
+                });
+                (rect, overlay)
+            }
+            _ => {
+                let reach = (4.0 * dip).round().max(3.) as i32;
+                let outer = expand(rect, reach);
+                let key = ArtKey {
+                    width: outer.right - outer.left,
+                    height: outer.bottom - outer.top,
+                    dip_bits: dip.to_bits(),
+                    highlight: self.skin.highlight,
+                    background: Some(self.skin.background),
+                };
+                let overlay = ART_CACHE.with_borrow_mut(|c| {
+                    c.get_or_build(None, key, || {
+                        build_placeholder_overlay(
+                            rw,
+                            rh,
+                            reach,
+                            dip,
+                            self.skin.highlight,
+                            self.skin.background,
+                        )
+                    })
+                });
+                (outer, overlay)
+            }
+        };
+        self.composite_overlay(paint_rect, &overlay);
+    }
+
+    fn composite_overlay(&mut self, rect: RECT, overlay: &ArtOverlay) {
+        let w = overlay.width as i32;
+        let h = overlay.height as i32;
+        if w <= 0 || h <= 0 || self.width == 0 || self.blend <= 0. {
+            return;
+        }
+        let left = rect.left + self.origin.x;
+        let top = rect.top + self.origin.y;
+        let height = self.pixels.len() / self.width;
+        let start_col = left.clamp(0, self.width as i32);
+        let end_col = (left + w).clamp(0, self.width as i32);
+        let start_row = top.clamp(0, height as i32);
+        let end_row = (top + h).clamp(0, height as i32);
+        let stride = overlay.width;
+        let full_blend = self.blend >= 1.;
+        for row in start_row..end_row {
+            let src_row = (row - top) as usize * stride;
+            let line = row as usize * self.width;
+            for col in start_col..end_col {
+                let pixel = &mut self.pixels[line + col as usize];
+                if *pixel == 0 {
+                    continue;
+                }
+                let idx = src_row + (col - left) as usize;
+                if full_blend {
+                    let packed = overlay.opaque[idx];
+                    if packed != 0 {
+                        *pixel = packed;
+                        continue;
+                    }
+                }
+                let g = overlay.premul[idx];
+                if g[3] <= 0. {
+                    continue;
+                }
+                let base = *pixel;
+                let mut d = load(base);
+                over_premul(&mut d, [g[0], g[1], g[2]], g[3]);
+                *pixel = blend_pixel(base, store(d), self.blend);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub fn artwork_uncached(&mut self, rect: RECT, artwork: &Artwork) {
         let dip = self.dip;
         let accent = channels(self.skin.highlight);
         let bg = channels(self.skin.background);
@@ -735,7 +1194,6 @@ impl Raster<'_> {
                     let v = (y / h).clamp(0., 1.);
                     let normal = rounded_normal(x, y, w, h, radius);
                     let lit = lit(normal);
-                    // Bilinear sample of the premultiplied WinRT pixels.
                     let at = |p: f32| (p * EDGE as f32 - 0.5).clamp(0., (EDGE - 1) as f32);
                     let (sx, sy) = (at(u), at(v));
                     let (iu, iv) = (sx as usize, sy as usize);
@@ -771,7 +1229,6 @@ impl Raster<'_> {
                         ],
                         top[3] + (bottom[3] - top[3]) * t,
                     );
-                    // Glass lamination over the cover: sheen, depth, rim.
                     let sheen = (-((u - 0.28) / 0.36).powi(2) - ((v - 0.12) / 0.25).powi(2)).exp()
                         * 0.17
                         + (1. - smoothstep(0., 0.42, v)) * 0.05;
@@ -805,8 +1262,6 @@ impl Raster<'_> {
                 });
             }
             _ => {
-                // A glass vinyl disc with concentric grooves, two reflections
-                // and an accent label. The halo lives just outside the disc.
                 let reach = (4.0 * dip).round().max(3.) as i32;
                 let outer = expand(rect, reach);
                 let radius = side * 0.5;
@@ -846,7 +1301,6 @@ impl Raster<'_> {
                     over(&mut g, body, 1.);
                     let counter = (1. - (-0.55 * cx + 0.83 * cy).abs() / radius * 2.).max(0.);
                     over(&mut g, mix(accent, white(), 0.55), counter * counter * 0.11);
-                    // Rim, label, spindle hole and lamination.
                     over(
                         &mut g,
                         mix(accent, white(), 0.25),
@@ -969,28 +1423,28 @@ impl Raster<'_> {
                         let inner = outer - thickness;
                         (d - inner + 0.5).clamp(0., 1.) * (outer - d + 0.5).clamp(0., 1.)
                     };
-                    let remaining =
-                        timer.map_or(1., |t| t.seconds as f32 / t.total_seconds.max(1) as f32);
-                    let progress = |px: f32, py: f32| -> f32 {
-                        if remaining >= 1. {
+                    let bloom_cov = band(dist, r + 1.1 * dip, width + 2.1 * dip);
+                    let arc_cov = band(dist, r, width);
+                    if bloom_cov > 0. || arc_cov > 0. {
+                        let remaining =
+                            timer.map_or(1., |t| t.seconds as f32 / t.total_seconds.max(1) as f32);
+                        let prog = if remaining >= 1. {
                             1.
                         } else if remaining <= 0. {
                             0.
                         } else {
-                            let angle = px.atan2(-py).rem_euclid(TAU);
+                            let angle = x.atan2(-y).rem_euclid(TAU);
                             ((TAU * remaining - angle) * r + 0.5).clamp(0., 1.)
+                        };
+                        if bloom_cov > 0. {
+                            over(&mut d, accent, bloom_cov * prog * 0.22);
                         }
-                    };
-                    // Coloured bloom, recessed groove, then the bright arc.
-                    let bloom = band(dist, r + 1.1 * dip, width + 2.1 * dip);
-                    over(&mut d, accent, bloom * progress(x, y) * 0.22);
-                    over(
-                        &mut d,
-                        [0., 0., 0.],
-                        band(dist, r, width) * (1. - progress(x, y)) * 0.25,
-                    );
-                    over(&mut d, track, band(dist, r, width) * 0.92);
-                    over(&mut d, accent, band(dist, r, width) * progress(x, y));
+                        if arc_cov > 0. {
+                            over(&mut d, [0., 0., 0.], arc_cov * (1. - prog) * 0.25);
+                            over(&mut d, track, arc_cov * 0.92);
+                            over(&mut d, accent, arc_cov * prog);
+                        }
+                    }
                     let mark =
                         |px: f32, py: f32| -> f32 {
                             if timer.is_some_and(|t| t.paused) {
@@ -1012,7 +1466,69 @@ impl Raster<'_> {
 
     /// Composite a GDI-rendered white-on-black coverage mask in a chosen ink.
     /// `shadow` adds a one-pixel drop below the glyphs for legibility.
-    pub fn ink(&mut self, mask: &[u32], mask_width: usize, rect: RECT, color: Color, shadow: f32) {
+    pub fn ink(
+        &mut self,
+        mask: &[u8],
+        mask_width: usize,
+        mask_height: usize,
+        rect: RECT,
+        color: Color,
+        shadow: f32,
+    ) {
+        if self.blend <= 0.
+            || mask_width == 0
+            || mask_height == 0
+            || mask.len() < mask_width * mask_height
+        {
+            return;
+        }
+        let ink = channels(color);
+        let offset = ((self.dip * 0.8).round() as i32).max(1);
+        let left = rect.left + self.origin.x;
+        let top = rect.top + self.origin.y;
+        let w = (rect.right - rect.left).min(mask_width as i32);
+        let h = (rect.bottom - rect.top).min(mask_height as i32);
+        let height = self.height.min(self.pixels.len() / self.width) as i32;
+        let start_col = left.clamp(0, self.width as i32);
+        let end_col = (left + w).clamp(0, self.width as i32);
+        let start_row = top.clamp(0, height);
+        let end_row = (top + h).clamp(0, height);
+        for row in start_row..end_row {
+            let line = row as usize * self.width;
+            let mr = (row - top) as usize;
+            let has_above = shadow > 0. && row >= offset && mr >= offset as usize;
+            let mask_row = mr * mask_width;
+            let above_row = has_above.then(|| (mr - offset as usize) * mask_width);
+            for col in start_col..end_col {
+                let mc = (col - left) as usize;
+                let a = mask[mask_row + mc];
+                let a_above = above_row.map_or(0, |r| mask[r + mc]);
+                if a == 0 && a_above == 0 {
+                    continue;
+                }
+                let base = self.pixels[line + col as usize];
+                if base == 0 {
+                    continue;
+                }
+                let coverage = a as f32 * (1. / 255.);
+                let cast = a_above as f32 * (1. / 255.) * shadow;
+                let mut d = load(base);
+                over(&mut d, [0., 0., 0.], cast);
+                over(&mut d, ink, coverage);
+                self.pixels[line + col as usize] = blend_pixel(base, store(d), self.blend);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub fn ink_u32(
+        &mut self,
+        mask: &[u32],
+        mask_width: usize,
+        rect: RECT,
+        color: Color,
+        shadow: f32,
+    ) {
         if self.blend <= 0. || mask_width == 0 || mask.len() < self.width * self.height {
             return;
         }
@@ -1095,5 +1611,436 @@ fn scanlines_match_per_pixel_coverage_and_tint() {
                 assert!(actual == raster.pixels, "{width}×{height}, radius {radius}");
             }
         }
+    }
+}
+
+fn build_cover_overlay(pixels: &[u8], w: i32, h: i32, dip: f32, highlight: Color) -> ArtOverlay {
+    let wf = w as f32;
+    let hf = h as f32;
+    let radius = wf.min(hf) * 0.29;
+    let accent = channels(highlight);
+    let len = (w * h) as usize;
+    let mut premul = Vec::with_capacity(len);
+    let mut opaque = Vec::with_capacity(len);
+    let at = |p: f32| (p * EDGE as f32 - 0.5).clamp(0., (EDGE - 1) as f32);
+    let sample = |i: usize, j: usize| -> Premul {
+        let offset = (j.min(EDGE - 1) * EDGE + i.min(EDGE - 1)) * 4;
+        let [b, g, red, a] = pixels[offset..offset + 4].try_into().unwrap();
+        [
+            f32::from(red),
+            f32::from(g),
+            f32::from(b),
+            f32::from(a) / 255.,
+        ]
+    };
+    for row in 0..h {
+        let y = row as f32 + 0.5;
+        let v = (y / hf).clamp(0., 1.);
+        let sy = at(v);
+        let iv = sy as usize;
+        let ty = sy.fract();
+        for col in 0..w {
+            let x = col as f32 + 0.5;
+            let depth = rounded_depth(x, y, wf, hf, radius);
+            let coverage = (depth + 0.5).clamp(0., 1.);
+            if coverage <= 0. {
+                premul.push([0.; 4]);
+                opaque.push(0);
+                continue;
+            }
+            let u = (x / wf).clamp(0., 1.);
+            let normal = rounded_normal(x, y, wf, hf, radius);
+            let lit = lit(normal);
+            let sx = at(u);
+            let iu = sx as usize;
+            let tx = sx.fract();
+            let line = |j: usize| -> Premul {
+                let (p, q) = (sample(iu, j), sample(iu + 1, j));
+                [
+                    p[0] + (q[0] - p[0]) * tx,
+                    p[1] + (q[1] - p[1]) * tx,
+                    p[2] + (q[2] - p[2]) * tx,
+                    p[3] + (q[3] - p[3]) * tx,
+                ]
+            };
+            let (top, bottom) = (line(iv), line(iv + 1));
+            let mut g: Premul = [0.; 4];
+            over_premul(
+                &mut g,
+                [
+                    top[0] + (bottom[0] - top[0]) * ty,
+                    top[1] + (bottom[1] - top[1]) * ty,
+                    top[2] + (bottom[2] - top[2]) * ty,
+                ],
+                top[3] + (bottom[3] - top[3]) * ty,
+            );
+            let sheen = (-((u - 0.28) / 0.36).powi(2) - ((v - 0.12) / 0.25).powi(2)).exp() * 0.17
+                + (1. - smoothstep(0., 0.42, v)) * 0.05;
+            over(&mut g, white(), sheen);
+            over(&mut g, [0., 0., 0.], smoothstep(0.62, 1., v) * 0.16);
+            over(
+                &mut g,
+                [0., 0., 0.],
+                (1. - smoothstep(0., 4.0 * dip, depth)) * (1. - lit) * 0.26,
+            );
+            over(
+                &mut g,
+                mix(accent, white(), 0.6),
+                (1. - smoothstep(0.3 * dip, 3.2 * dip, depth)) * lit * 0.09,
+            );
+            let key = (1. - smoothstep(0., 1.55 * dip, depth)).powf(1.3);
+            over(
+                &mut g,
+                mix([0., 0., 0.], white(), 0.32 + 0.68 * lit),
+                key * (0.20 + 0.56 * lit),
+            );
+            over(
+                &mut g,
+                white(),
+                (-((depth - 2.4 * dip) / (0.55 * dip)).powi(2)).exp() * lit.powi(2) * 0.10,
+            );
+            scale_alpha(&mut g, coverage);
+            let packed = if g[3] >= 1. {
+                store([g[0], g[1], g[2], 1.])
+            } else {
+                0
+            };
+            premul.push(g);
+            opaque.push(packed);
+        }
+    }
+    ArtOverlay {
+        width: w as usize,
+        height: h as usize,
+        premul: premul.into_boxed_slice(),
+        opaque: opaque.into_boxed_slice(),
+    }
+}
+
+fn build_placeholder_overlay(
+    w: i32,
+    h: i32,
+    reach: i32,
+    dip: f32,
+    highlight: Color,
+    background: Color,
+) -> ArtOverlay {
+    let wf = w as f32;
+    let hf = h as f32;
+    let outer_w = w + reach * 2;
+    let outer_h = h + reach * 2;
+    let radius = wf.min(hf) * 0.5;
+    let accent = channels(highlight);
+    let bg = channels(background);
+    let off = -reach as f32;
+    let len = (outer_w * outer_h) as usize;
+    let mut premul = Vec::with_capacity(len);
+    let mut opaque = Vec::with_capacity(len);
+    for row in 0..outer_h {
+        let y = row as f32 + 0.5 + off;
+        let cy = y - hf * 0.5;
+        for col in 0..outer_w {
+            let x = col as f32 + 0.5 + off;
+            let cx = x - wf * 0.5;
+            let dist = (cx * cx + cy * cy).sqrt();
+            let depth = radius - dist;
+            let coverage = (depth + 0.5).clamp(0., 1.);
+            if coverage <= 0. {
+                if dist < radius + reach as f32 {
+                    let a = ((-(dist - radius) / (2.4 * dip)).exp() * 0.20).clamp(0., 1.);
+                    if a > 0. {
+                        premul.push([accent[0] * a, accent[1] * a, accent[2] * a, a]);
+                        opaque.push(0);
+                        continue;
+                    }
+                }
+                premul.push([0.; 4]);
+                opaque.push(0);
+                continue;
+            }
+            let nx = cx / radius.max(1.);
+            let ny = cy / radius.max(1.);
+            let lit = (0.5 - 0.35 * (nx + ny)).clamp(0., 1.);
+            let mut g: Premul = [0.; 4];
+            let reflection = (1. - (0.82 * cx + 0.57 * cy).abs() / radius * 2.).max(0.);
+            let groove = (dist * 2.9).cos() * 0.045;
+            let body = mix(
+                mix(bg, [0., 0., 0.], 0.30),
+                accent,
+                (0.10 + reflection * reflection * 0.30 + groove).clamp(0., 1.),
+            );
+            over(&mut g, body, 1.);
+            let counter = (1. - (-0.55 * cx + 0.83 * cy).abs() / radius * 2.).max(0.);
+            over(&mut g, mix(accent, white(), 0.55), counter * counter * 0.11);
+            over(
+                &mut g,
+                mix(accent, white(), 0.25),
+                (1. - smoothstep(0., 2.0 * dip, depth)) * (0.30 + 0.38 * lit),
+            );
+            let label = (0.395 * radius - dist + 0.5).clamp(0., 1.);
+            over(&mut g, mix(accent, white(), 0.10), label);
+            over(&mut g, white(), label * reflection * 0.20);
+            let label_edge = 1. - smoothstep(0.5, 1.5 * dip, (dist - 0.395 * radius).abs());
+            over(
+                &mut g,
+                mix(bg, [0., 0., 0.], 0.3),
+                label_edge.clamp(0., 1.) * 0.30,
+            );
+            over(&mut g, bg, (0.105 * radius - dist + 0.5).clamp(0., 1.));
+            let spindle = 1. - smoothstep(0.4, 1.4 * dip, (dist - 0.105 * radius).abs());
+            over(&mut g, accent, spindle.clamp(0., 1.) * 0.55);
+            over(
+                &mut g,
+                [0., 0., 0.],
+                (1. - smoothstep(0., 5.0 * dip, depth)) * (1. - lit) * 0.24,
+            );
+            let key = (1. - smoothstep(0., 1.5 * dip, depth)).powf(1.3);
+            over(
+                &mut g,
+                mix([0., 0., 0.], white(), 0.30 + 0.70 * lit),
+                key * (0.18 + 0.62 * lit.powf(1.15)),
+            );
+            over(
+                &mut g,
+                white(),
+                (-((depth - 2.7 * dip) / (0.6 * dip)).powi(2)).exp() * lit.powi(2) * 0.12,
+            );
+            scale_alpha(&mut g, coverage);
+            let packed = if g[3] >= 1. {
+                store([g[0], g[1], g[2], 1.])
+            } else {
+                0
+            };
+            premul.push(g);
+            opaque.push(packed);
+        }
+    }
+    ArtOverlay {
+        width: outer_w as usize,
+        height: outer_h as usize,
+        premul: premul.into_boxed_slice(),
+        opaque: opaque.into_boxed_slice(),
+    }
+}
+
+#[test]
+fn artwork_and_ambient_caches_match_uncached_pixels() {
+    use crate::skin::Preset;
+
+    let mut data = Vec::with_capacity(EDGE * EDGE * 4);
+    for j in 0..EDGE {
+        for i in 0..EDGE {
+            data.extend([
+                ((i * 3) & 255) as u8,
+                ((j * 5) & 255) as u8,
+                (((i + j) * 2) & 255) as u8,
+                255,
+            ]);
+        }
+    }
+    let art_arc: Arc<[u8]> = data.into();
+    let cover = Artwork::Cover(Arc::clone(&art_arc));
+    let placeholder = Artwork::Placeholder;
+    for preset in [Preset::Obsidian, Preset::Monochrome] {
+        let skin = Skin::parse(preset.source()).unwrap();
+        let a_cold = Ambient::new(Some(&cover), &skin);
+        let a_warm = Ambient::new(Some(&cover), &skin);
+        let a_ref = Ambient::uncached(Some(&cover), &skin);
+        assert_eq!(a_cold.primary, a_ref.primary);
+        assert_eq!(a_warm.secondary, a_ref.secondary);
+        for dip in [1.0f32, 1.25, 1.5, 2.0] {
+            for size in [24i32, 52] {
+                let s = (size as f32 * dip).round() as i32;
+                let w = s as usize + 24;
+                let h = s as usize + 24;
+                let rect = RECT {
+                    left: 12,
+                    top: 12,
+                    right: 12 + s,
+                    bottom: 12 + s,
+                };
+                for art in [&cover, &placeholder] {
+                    for (origin, blend) in [
+                        (POINT { x: 0, y: 0 }, 1.0f32),
+                        (POINT { x: -16, y: -10 }, 0.45),
+                    ] {
+                        let base_fill = vec![0xdd405060u32; w * h];
+                        let mut expected = base_fill.clone();
+                        let mut cold = base_fill.clone();
+                        let mut warm = base_fill;
+                        Raster {
+                            pixels: &mut expected,
+                            width: w,
+                            height: h,
+                            origin,
+                            dip,
+                            skin: &skin,
+                            blend,
+                        }
+                        .artwork_uncached(rect, art);
+                        Raster {
+                            pixels: &mut cold,
+                            width: w,
+                            height: h,
+                            origin,
+                            dip,
+                            skin: &skin,
+                            blend,
+                        }
+                        .artwork(rect, art);
+                        Raster {
+                            pixels: &mut warm,
+                            width: w,
+                            height: h,
+                            origin,
+                            dip,
+                            skin: &skin,
+                            blend,
+                        }
+                        .artwork(rect, art);
+                        assert_eq!(cold, expected, "cold art mismatch size={s} dip={dip}");
+                        assert_eq!(warm, expected, "warm art mismatch size={s} dip={dip}");
+                    }
+                }
+            }
+        }
+    }
+    drop(cover);
+    drop(art_arc);
+    let ph_check = Artwork::Placeholder;
+    let skin = Skin::default();
+    let mut px = vec![0xff202020u32; 40 * 40];
+    Raster {
+        pixels: &mut px,
+        width: 40,
+        height: 40,
+        origin: POINT::default(),
+        dip: 1.0,
+        skin: &skin,
+        blend: 1.0,
+    }
+    .artwork(
+        RECT {
+            left: 8,
+            top: 8,
+            right: 32,
+            bottom: 32,
+        },
+        &ph_check,
+    );
+    ART_CACHE.with_borrow(|c| {
+        assert!(c.ambient.is_empty() && c.art.iter().all(|e| e.source.is_none()));
+    });
+}
+
+#[test]
+fn optimized_controls_and_symbols_match_reference_pixels() {
+    use crate::skin::Preset;
+    use inv_island::Countdown;
+
+    let mut solid = Skin::parse(Preset::Monochrome.source()).unwrap();
+    solid.background = Color(0x354761);
+    solid.foreground = Color(0xaaaabe);
+    assert!(solid.solid_surface());
+    let dark = Skin::parse(Preset::Obsidian.source()).unwrap();
+    let mono = Skin::parse(Preset::Monochrome.source()).unwrap();
+
+    for skin in [&dark, &mono, &solid] {
+        for dip in [1.0f32, 1.25, 1.5, 2.0] {
+            let w = (140. * dip) as usize;
+            let h = (64. * dip) as usize;
+            let rect = RECT {
+                left: (16. * dip) as i32,
+                top: (14. * dip) as i32,
+                right: (108. * dip) as i32,
+                bottom: (50. * dip) as i32,
+            };
+            for kind in [
+                ControlKind::Clear,
+                ControlKind::Prominent,
+                ControlKind::Accent,
+                ControlKind::Disabled,
+            ] {
+                for (hot, pressed, focused) in [
+                    (false, false, false),
+                    (true, false, false),
+                    (true, true, false),
+                    (false, false, true),
+                ] {
+                    for (origin, blend) in [
+                        (POINT { x: 0, y: 0 }, 1.0f32),
+                        (POINT { x: -12, y: -6 }, 0.4),
+                    ] {
+                        let base = vec![0xee334455u32; w * h];
+                        let mut expected = base.clone();
+                        let mut actual = base;
+                        Raster {
+                            pixels: &mut expected,
+                            width: w,
+                            height: h,
+                            origin,
+                            dip,
+                            skin,
+                            blend,
+                        }
+                        .control_reference(rect, kind, hot, pressed, focused);
+                        Raster {
+                            pixels: &mut actual,
+                            width: w,
+                            height: h,
+                            origin,
+                            dip,
+                            skin,
+                            blend,
+                        }
+                        .control(rect, kind, hot, pressed, focused);
+                        assert_eq!(
+                            actual, expected,
+                            "control mismatch kind={kind:?} hot={hot} pressed={pressed} focused={focused} dip={dip}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    let cd_half = Countdown {
+        seconds: 750,
+        total_seconds: 1500,
+        paused: true,
+    };
+    let cd_part = Countdown {
+        seconds: 412,
+        total_seconds: 1500,
+        paused: false,
+    };
+    for symbol in [
+        Symbol::Signal,
+        Symbol::Check,
+        Symbol::Timer(None),
+        Symbol::Timer(Some(cd_half)),
+        Symbol::Timer(Some(cd_part)),
+    ] {
+        let mut a = vec![0xff223344u32; 64 * 64];
+        let b = a.clone();
+        Raster {
+            pixels: &mut a,
+            width: 64,
+            height: 64,
+            origin: POINT::default(),
+            dip: 1.25,
+            skin: &dark,
+            blend: 1.0,
+        }
+        .symbol(
+            RECT {
+                left: 10,
+                top: 10,
+                right: 52,
+                bottom: 52,
+            },
+            symbol,
+        );
+        assert_ne!(a, b);
     }
 }

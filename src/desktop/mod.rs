@@ -314,6 +314,7 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
         let timer = (!raw.is_null()).then(|| OwnedHandle::from_raw_handle(raw));
         let mut armed = false;
         let mut next_frame: Option<Instant> = None;
+        let mut anchor: Option<Instant> = None;
         let mut period = frame_period(display_refresh_hz());
         let mut msg = MSG::default();
         loop {
@@ -326,11 +327,14 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
                     armed = false;
                 }
                 next_frame = None;
+                anchor = None;
             } else {
                 let now = Instant::now();
                 let due = *next_frame.get_or_insert_with(|| {
                     period = frame_period(display_refresh_hz());
-                    now + period
+                    anchor
+                        .take()
+                        .map_or(now + period, |start| next_grid_deadline(start, now, period))
                 });
                 if due <= now {
                     if armed {
@@ -380,6 +384,9 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
             if PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
                 if msg.message == WM_QUIT {
                     return Ok(());
+                }
+                if !moving {
+                    anchor = Some(Instant::now());
                 }
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -501,6 +508,7 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
         if !visible {
             profile::clear_pending();
             TREE.with(|tree| tree.clear());
+            paint::clear_caches();
             ShowWindow(hwnd, SW_HIDE);
         } else if !was_visible {
             profile::stage_update(t_upd);
@@ -903,13 +911,19 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
                 rescale(hwnd, geometry::primary_dpi());
             }
             WM_WTSSESSION_CHANGE => match wp as u32 {
-                WTS_SESSION_LOCK => lifecycle(hwnd, SystemChange::Lock),
+                WTS_SESSION_LOCK => {
+                    paint::clear_caches();
+                    lifecycle(hwnd, SystemChange::Lock);
+                }
                 WTS_SESSION_UNLOCK => lifecycle(hwnd, SystemChange::Unlock),
                 _ => {}
             },
             WM_POWERBROADCAST => {
                 match wp as u32 {
-                    PBT_APMSUSPEND => lifecycle(hwnd, SystemChange::Suspend),
+                    PBT_APMSUSPEND => {
+                        paint::clear_caches();
+                        lifecycle(hwnd, SystemChange::Suspend);
+                    }
                     PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND | PBT_APMRESUMECRITICAL => {
                         lifecycle(hwnd, SystemChange::Resume)
                     }
@@ -951,6 +965,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             tray::CALLBACK if tray::requested(lp) => menu(hwnd, input::point(wp as isize)),
             WM_DESTROY => {
                 TREE.with(|tree| tree.clear());
+                paint::clear_caches();
                 WTSUnRegisterSessionNotification(hwnd);
                 drop(
                     WINDOW

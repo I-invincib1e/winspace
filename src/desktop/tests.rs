@@ -865,3 +865,21 @@ fn dpi_changes_keep_pointer_targets_aligned() {
         }
     }
 }
+
+#[test]
+fn first_frame_deadline_anchors_to_dispatch_start() {
+    use std::time::Instant;
+
+    let dispatch_start = Instant::now();
+    let period = super::frame_period(144);
+    let fast_frame0_end = dispatch_start + Duration::from_micros(3_500);
+    assert_eq!(
+        super::next_grid_deadline(dispatch_start, fast_frame0_end, period),
+        dispatch_start + period
+    );
+    let slow_frame0_end = dispatch_start + period + Duration::from_micros(1_200);
+    assert_eq!(
+        super::next_grid_deadline(dispatch_start, slow_frame0_end, period),
+        dispatch_start + period + period
+    );
+}

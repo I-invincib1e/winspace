@@ -518,3 +518,156 @@ fn status_digits_keep_their_colon_aligned() {
         assert_eq!(first, column(&b));
     }
 }
+
+#[test]
+fn cached_text_masks_match_uncached_gdi_across_views_and_motion() {
+    let media = Media {
+        title: "Synthetic Track 01 — Very Long Title Truncation Check".into(),
+        artist: Some("Synthetic Artist 01".into()),
+        playback: Playback::Playing,
+        supported: vec![
+            Transport::Previous,
+            Transport::Play,
+            Transport::Pause,
+            Transport::Next,
+        ],
+    };
+    let focus = Countdown {
+        seconds: 24 * 60 + 58,
+        total_seconds: 25 * 60,
+        paused: false,
+    };
+    let compact_idle = Panel::build(View::Idle, None, "09:41").unwrap();
+    let compact_media = Panel::build(
+        View::MusicAndFocus(&media, focus),
+        Some(sample_cover()),
+        "24:58",
+    )
+    .unwrap();
+    let expanded = Panel::build(
+        View::Expanded {
+            media: Some(&media),
+            focus: Some(focus),
+            actions: &[TimerAction::Pause, TimerAction::Cancel],
+        },
+        Some(sample_cover()),
+        "24:58",
+    )
+    .unwrap();
+    let expanded_start = Panel::build(
+        View::Expanded {
+            media: None,
+            focus: None,
+            actions: &[TimerAction::Start],
+        },
+        None,
+        "25:00",
+    )
+    .unwrap();
+    let complete = Panel::build(
+        View::Complete(Completion::Alert(CompletionId(1))),
+        None,
+        "Focus complete",
+    )
+    .unwrap();
+
+    let uncached =
+        |view: Geometry, panel: &Panel, outgoing: Option<&Panel>, fb: Feedback, skin: &Skin| {
+            let mut out = Vec::new();
+            render_layers_uncached(view, panel, outgoing, fb, skin, |_, _, buf| {
+                out.extend_from_slice(buf);
+                Ok(())
+            })
+            .unwrap();
+            out
+        };
+
+    for preset in [Preset::Obsidian, Preset::Monochrome] {
+        let skin = Skin::parse(preset.source()).unwrap();
+        for dpi in [96, 120, 144, 192] {
+            TEXT_CACHE.with_borrow_mut(|c| c.entries.clear());
+            for (p_idx, panel) in [
+                &compact_idle,
+                &compact_media,
+                &expanded,
+                &expanded_start,
+                &complete,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let view = Geometry::new(dpi, panel.size);
+                let fb = Feedback {
+                    focus: (!panel.buttons.is_empty()).then_some(0),
+                    ..Feedback::default()
+                };
+                let expected = uncached(view, panel, None, fb, &skin);
+                let cold = pixels_layers(view, panel, None, fb, &skin);
+                let warm = pixels_layers(view, panel, None, fb, &skin);
+                if cold != expected {
+                    let w = view.px(view.size.width) as usize;
+                    let diffs: Vec<_> = cold
+                        .iter()
+                        .zip(&expected)
+                        .enumerate()
+                        .filter(|&(_, (a, b))| a != b)
+                        .take(15)
+                        .map(|(i, (a, b))| (i % w, i / w, format!("{a:08x}"), format!("{b:08x}")))
+                        .collect();
+                    let rects: Vec<_> = panel
+                        .labels
+                        .iter()
+                        .map(|l| {
+                            (
+                                format!("{:?}", l.font),
+                                l.text.clone(),
+                                view.rect(l.bounds).left,
+                                view.rect(l.bounds).top,
+                                view.rect(l.bounds).right,
+                                view.rect(l.bounds).bottom,
+                            )
+                        })
+                        .collect();
+                    let brects: Vec<_> = panel
+                        .buttons
+                        .iter()
+                        .map(|b| {
+                            (
+                                b.caption(),
+                                view.rect(b.bounds).left,
+                                view.rect(b.bounds).top,
+                                view.rect(b.bounds).right,
+                                view.rect(b.bounds).bottom,
+                            )
+                        })
+                        .collect();
+                    panic!(
+                        "cold mismatch panel={p_idx} dpi={dpi} preset={preset:?} labels={rects:?} buttons={brects:?} first_diffs={diffs:?}"
+                    );
+                }
+                assert_eq!(warm, expected, "warm mismatch at {dpi} DPI ({preset:?})");
+            }
+            let mut motion = Geometry::new(dpi, compact_media.size);
+            motion.animate_to(expanded.size, Duration::ZERO, Duration::from_millis(180));
+            motion.advance(Duration::from_millis(90));
+            let expected = uncached(
+                motion,
+                &expanded,
+                Some(&compact_media),
+                Feedback::default(),
+                &skin,
+            );
+            let actual = pixels_layers(
+                motion,
+                &expanded,
+                Some(&compact_media),
+                Feedback::default(),
+                &skin,
+            );
+            assert_eq!(
+                actual, expected,
+                "crossfade mismatch at {dpi} DPI ({preset:?})"
+            );
+        }
+    }
+}

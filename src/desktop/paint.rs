@@ -2,8 +2,10 @@ mod raster;
 #[cfg(test)]
 mod tests;
 
+use std::cell::RefCell;
 use std::io;
 use std::ptr::null_mut;
+use std::rc::Rc;
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT, SIZE};
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{ULW_ALPHA, UpdateLayeredWindow};
@@ -32,39 +34,166 @@ fn inset(r: RECT, amount: i32) -> RECT {
     }
 }
 
-/// Draw one label in white onto the black coverage surface. The returned
-/// coverage is coloured and composited later, which keeps text out of GDI's
-/// alpha channel and lets the glass underneath stay translucent.
-fn text(dc: HDC, view: Geometry, mut rect: RECT, value: &str, font: Font, center: bool) {
-    let (size, weight, display) = match font {
-        Font::Title => (16, FW_SEMIBOLD, true),
-        Font::Body => (14, FW_SEMIBOLD, false),
-        Font::Muted | Font::Status => (13, FW_NORMAL, false),
-        Font::Clock | Font::Digits => (17, FW_SEMIBOLD, true),
-        Font::Countdown => (20, FW_SEMIBOLD, true),
-        Font::Symbol(_) => return,
-    };
-    let face = if display {
-        w!("Segoe UI Variable Display")
-    } else {
-        w!("Segoe UI Variable Text")
-    };
-    let mut flags = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX;
-    if center {
-        flags |= DT_CENTER;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FontKind {
+    Title,
+    Body,
+    Muted,
+    Status,
+    Clock,
+    Digits,
+    Countdown,
+}
+
+impl FontKind {
+    fn from(font: Font) -> Option<Self> {
+        match font {
+            Font::Title => Some(Self::Title),
+            Font::Body => Some(Self::Body),
+            Font::Muted => Some(Self::Muted),
+            Font::Status => Some(Self::Status),
+            Font::Clock => Some(Self::Clock),
+            Font::Digits => Some(Self::Digits),
+            Font::Countdown => Some(Self::Countdown),
+            Font::Symbol(_) => None,
+        }
     }
-    let wide: Vec<_> = value.encode_utf16().collect();
-    // Short secondary labels such as "Focus complete" have a tight fixed
-    // slot. Let them step down a pixel at a time instead of showing an
-    // ellipsis; long titles and artist names still truncate as before.
-    let mut height = view.px(size);
-    let minimum = view.px(11);
-    // SAFETY: The selected font is restored before disposal. DrawTextW and
-    // GetTextExtentPoint32W read the borrowed slice for this call only. The
-    // mask is white on black, and the host never shows it directly.
-    unsafe {
-        loop {
-            let handle = CreateFontW(
+}
+
+#[derive(Clone)]
+struct CachedMask {
+    width: usize,
+    height: usize,
+    alpha: Rc<[u8]>,
+}
+
+struct MaskEntry {
+    width: i32,
+    height: i32,
+    kind: FontKind,
+    center: bool,
+    text: String,
+    stamp: u64,
+    alpha: Rc<[u8]>,
+}
+
+const TEXT_CACHE_CAP: usize = 32;
+
+struct TextMaskCache {
+    dpi: i32,
+    clock: u64,
+    entries: Vec<MaskEntry>,
+}
+
+impl TextMaskCache {
+    const fn new() -> Self {
+        Self {
+            dpi: 0,
+            clock: 0,
+            entries: Vec::new(),
+        }
+    }
+
+    fn reset_for_dpi(&mut self, dpi: i32) {
+        if self.dpi != dpi {
+            self.entries.clear();
+            self.dpi = dpi;
+        }
+    }
+
+    fn get(
+        &mut self,
+        w: i32,
+        h: i32,
+        kind: FontKind,
+        center: bool,
+        text: &str,
+    ) -> Option<CachedMask> {
+        let entry = self.entries.iter_mut().find(|e| {
+            e.width == w && e.height == h && e.kind == kind && e.center == center && e.text == text
+        })?;
+        self.clock = self.clock.wrapping_add(1);
+        entry.stamp = self.clock;
+        Some(CachedMask {
+            width: w as usize,
+            height: h as usize,
+            alpha: Rc::clone(&entry.alpha),
+        })
+    }
+
+    fn insert(
+        &mut self,
+        w: i32,
+        h: i32,
+        kind: FontKind,
+        center: bool,
+        text: &str,
+        alpha: Rc<[u8]>,
+    ) {
+        if let Some(existing) = self.entries.iter_mut().find(|e| {
+            e.width == w && e.height == h && e.kind == kind && e.center == center && e.text == text
+        }) {
+            self.clock = self.clock.wrapping_add(1);
+            existing.stamp = self.clock;
+            existing.alpha = alpha;
+            return;
+        }
+        if self.entries.len() >= TEXT_CACHE_CAP
+            && let Some((oldest, _)) = self.entries.iter().enumerate().min_by_key(|(_, e)| e.stamp)
+        {
+            self.entries.swap_remove(oldest);
+        }
+        self.clock = self.clock.wrapping_add(1);
+        self.entries.push(MaskEntry {
+            width: w,
+            height: h,
+            kind,
+            center,
+            text: text.to_owned(),
+            stamp: self.clock,
+            alpha,
+        });
+    }
+}
+
+thread_local! {
+    static TEXT_CACHE: RefCell<TextMaskCache> = const { RefCell::new(TextMaskCache::new()) };
+}
+
+pub fn clear_caches() {
+    TEXT_CACHE.with_borrow_mut(|c| c.entries.clear());
+    raster::clear_caches();
+}
+
+struct FontBatch {
+    slots: [(i32, u32, bool, HFONT); 8],
+    len: usize,
+}
+
+impl FontBatch {
+    const fn new() -> Self {
+        Self {
+            slots: [(0, 0, false, null_mut()); 8],
+            len: 0,
+        }
+    }
+
+    /// Borrow or create an `HFONT` valid for the lifetime of this batch so every
+    /// handle is deleted before the frame returns (`gdi_post == 1` at rest).
+    unsafe fn get(&mut self, height: i32, weight: u32, display: bool) -> (HFONT, bool) {
+        if let Some(&(_, _, _, h)) = self.slots[..self.len]
+            .iter()
+            .find(|&&(eh, ew, ed, _)| eh == height && ew == weight && ed == display)
+        {
+            return (h, false);
+        }
+        let face = if display {
+            w!("Segoe UI Variable Display")
+        } else {
+            w!("Segoe UI Variable Text")
+        };
+        let handle = unsafe {
+            CreateFontW(
                 -height,
                 0,
                 0,
@@ -79,14 +208,98 @@ fn text(dc: HDC, view: Geometry, mut rect: RECT, value: &str, font: Font, center
                 ANTIALIASED_QUALITY as u32,
                 0,
                 face,
-            );
+            )
+        };
+        if self.len < self.slots.len() && !handle.is_null() {
+            self.slots[self.len] = (height, weight, display, handle);
+            self.len += 1;
+            (handle, false)
+        } else {
+            (handle, true)
+        }
+    }
+}
+
+impl Drop for FontBatch {
+    fn drop(&mut self) {
+        for &(_, _, _, handle) in &self.slots[..self.len] {
+            if !handle.is_null() {
+                // SAFETY: Every cached font is deselected before the batch drops.
+                unsafe { DeleteObject(handle) };
+            }
+        }
+    }
+}
+
+fn text_spec(font: Font) -> Option<(i32, u32, bool)> {
+    match font {
+        Font::Title => Some((16, FW_SEMIBOLD, true)),
+        Font::Body => Some((14, FW_SEMIBOLD, false)),
+        Font::Muted | Font::Status => Some((13, FW_NORMAL, false)),
+        Font::Clock | Font::Digits => Some((17, FW_SEMIBOLD, true)),
+        Font::Countdown => Some((20, FW_SEMIBOLD, true)),
+        Font::Symbol(_) => None,
+    }
+}
+
+/// Draw one label in white onto the black coverage surface. The returned
+/// coverage is coloured and composited later, which keeps text out of GDI's
+/// alpha channel and lets the glass underneath stay translucent.
+fn text(
+    dc: HDC,
+    fonts: &mut FontBatch,
+    view: Geometry,
+    mut rect: RECT,
+    value: &str,
+    font: Font,
+    center: bool,
+) {
+    let Some((size, weight, display)) = text_spec(font) else {
+        return;
+    };
+    let mut flags = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX;
+    if center {
+        flags |= DT_CENTER;
+    }
+    let mut stack = [0u16; 128];
+    let mut spill = Vec::new();
+    let mut len = 0usize;
+    for unit in value.encode_utf16() {
+        if len < stack.len() {
+            stack[len] = unit;
+            len += 1;
+        } else {
+            if spill.is_empty() {
+                spill.extend_from_slice(&stack);
+            }
+            spill.push(unit);
+        }
+    }
+    let wide: &[u16] = if spill.is_empty() {
+        &stack[..len]
+    } else {
+        &spill
+    };
+    // Short secondary labels such as "Focus complete" have a tight fixed
+    // slot. Let them step down a pixel at a time instead of showing an
+    // ellipsis; long titles and artist names still truncate as before.
+    let mut height = view.px(size);
+    let minimum = view.px(11);
+    // SAFETY: The selected font is restored before disposal. DrawTextW and
+    // GetTextExtentPoint32W read the borrowed slice for this call only. The
+    // mask is white on black, and the host never shows it directly.
+    unsafe {
+        loop {
+            let (handle, transient) = fonts.get(height, weight, display);
             let old = SelectObject(dc, handle);
             if font == Font::Status && height > minimum {
                 let mut extent = SIZE::default();
                 GetTextExtentPoint32W(dc, wide.as_ptr(), wide.len() as i32, &mut extent);
                 if extent.cx > rect.right - rect.left {
                     SelectObject(dc, old);
-                    DeleteObject(handle);
+                    if transient && !handle.is_null() {
+                        DeleteObject(handle);
+                    }
                     height -= 1;
                     continue;
                 }
@@ -115,10 +328,207 @@ fn text(dc: HDC, view: Geometry, mut rect: RECT, value: &str, font: Font, center
                 DrawTextW(dc, wide.as_ptr(), wide.len() as i32, &mut rect, flags);
             }
             SelectObject(dc, old);
-            DeleteObject(handle);
+            if transient && !handle.is_null() {
+                DeleteObject(handle);
+            }
             break;
         }
     }
+}
+
+struct MaskSlots {
+    inline: [Option<CachedMask>; 16],
+    overflow: Vec<Option<CachedMask>>,
+    len: usize,
+}
+
+impl MaskSlots {
+    const fn new() -> Self {
+        Self {
+            inline: [const { None }; 16],
+            overflow: Vec::new(),
+            len: 0,
+        }
+    }
+
+    fn push(&mut self, mask: Option<CachedMask>) {
+        if self.len < self.inline.len() {
+            self.inline[self.len] = mask;
+        } else {
+            self.overflow.push(mask);
+        }
+        self.len += 1;
+    }
+
+    fn get(&self, index: usize) -> Option<&CachedMask> {
+        if index < self.inline.len() {
+            self.inline[index].as_ref()
+        } else {
+            self.overflow.get(index - self.inline.len())?.as_ref()
+        }
+    }
+}
+
+struct MaskPlan<'a> {
+    slots: MaskSlots,
+    misses: Vec<(usize, RECT, Font, FontKind, bool, &'a str)>,
+    miss_w: i32,
+    miss_h: i32,
+}
+
+impl<'a> MaskPlan<'a> {
+    fn new() -> Self {
+        Self {
+            slots: MaskSlots::new(),
+            misses: Vec::new(),
+            miss_w: 0,
+            miss_h: 0,
+        }
+    }
+
+    fn push(
+        &mut self,
+        cache: &mut TextMaskCache,
+        rect: RECT,
+        font: Font,
+        center: bool,
+        value: &'a str,
+    ) {
+        let Some(kind) = FontKind::from(font) else {
+            return;
+        };
+        let idx = self.slots.len;
+        let w = rect.right - rect.left;
+        let h = rect.bottom - rect.top;
+        if w <= 0 || h <= 0 {
+            self.slots.push(None);
+            return;
+        }
+        if let Some(hit) = cache.get(w, h, kind, center, value) {
+            self.slots.push(Some(hit));
+        } else {
+            self.slots.push(None);
+            self.miss_w = self.miss_w.max(w);
+            self.miss_h = self.miss_h.max(h);
+            self.misses.push((
+                idx,
+                RECT {
+                    left: 0,
+                    top: 0,
+                    right: w,
+                    bottom: h,
+                },
+                font,
+                kind,
+                center,
+                value,
+            ));
+        }
+    }
+}
+
+fn prepare_text_masks(view: Geometry, panel: &Panel, gdi_mid: &mut u32) -> io::Result<MaskSlots> {
+    let mut plan = MaskPlan::new();
+    TEXT_CACHE.with_borrow_mut(|cache| {
+        cache.reset_for_dpi(view.dpi());
+        for label in &panel.labels {
+            plan.push(
+                cache,
+                view.rect(label.bounds),
+                label.font,
+                matches!(label.font, Font::Clock | Font::Digits),
+                &label.text,
+            );
+        }
+        for b in &panel.buttons {
+            if let Action::Timer(_) = b.action {
+                plan.push(cache, view.rect(b.bounds), Font::Body, true, b.caption());
+            }
+        }
+    });
+    let MaskPlan {
+        mut slots,
+        misses,
+        miss_w,
+        miss_h,
+    } = plan;
+    if misses.is_empty() {
+        return Ok(slots);
+    }
+
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: miss_w,
+            biHeight: -miss_h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: Scratch top-down DIB lives solely for this miss batch and is
+    // deselected and deleted before returning, keeping GDI handles at baseline.
+    unsafe {
+        let mask_dc = CreateCompatibleDC(null_mut());
+        if mask_dc.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let mut mask_bits = null_mut();
+        let mask_bitmap = CreateDIBSection(
+            mask_dc,
+            &info,
+            DIB_RGB_COLORS,
+            &mut mask_bits,
+            null_mut(),
+            0,
+        );
+        if mask_bitmap.is_null() {
+            let error = io::Error::last_os_error();
+            DeleteDC(mask_dc);
+            return Err(error);
+        }
+        let old_mask = SelectObject(mask_dc, mask_bitmap);
+        SetBkMode(mask_dc, TRANSPARENT as i32);
+        let stride = miss_w as usize;
+        let src_slice =
+            std::slice::from_raw_parts(mask_bits.cast::<u32>(), stride * miss_h as usize);
+        let mut fonts = FontBatch::new();
+        TEXT_CACHE.with_borrow_mut(|cache| {
+            cache.reset_for_dpi(view.dpi());
+            for (idx, rect, font, kind, center, value) in misses {
+                let rw = rect.right;
+                let rh = rect.bottom;
+                PatBlt(mask_dc, 0, 0, rw, rh, BLACKNESS);
+                text(mask_dc, &mut fonts, view, rect, value, font, center);
+                GdiFlush();
+                let mut alpha = Vec::with_capacity(rw as usize * rh as usize);
+                for y in 0..rh as usize {
+                    let row = &src_slice[y * stride..y * stride + rw as usize];
+                    alpha.extend(row.iter().map(|&p| (p & 255) as u8));
+                }
+                let alpha: Rc<[u8]> = alpha.into();
+                cache.insert(rw, rh, kind, center, value, Rc::clone(&alpha));
+                let entry = Some(CachedMask {
+                    width: rw as usize,
+                    height: rh as usize,
+                    alpha,
+                });
+                if idx < slots.inline.len() {
+                    slots.inline[idx] = entry;
+                } else {
+                    slots.overflow[idx - slots.inline.len()] = entry;
+                }
+            }
+        });
+        *gdi_mid = profile::gdi_objects();
+        drop(fonts);
+        SelectObject(mask_dc, old_mask);
+        DeleteObject(mask_bitmap);
+        DeleteDC(mask_dc);
+    }
+    Ok(slots)
 }
 
 #[derive(Clone, Copy)]
@@ -207,13 +617,16 @@ fn shapes(raster: &mut Raster<'_>, view: Geometry, panel: &Panel, feedback: Feed
     }
 }
 
-fn draw_text_mask(dc: HDC, view: Geometry, panel: &Panel) {
+#[cfg(test)]
+fn draw_text_mask_legacy(dc: HDC, view: Geometry, panel: &Panel) {
+    let mut fonts = FontBatch::new();
     for label in &panel.labels {
         if matches!(label.font, Font::Symbol(_)) {
             continue;
         }
         text(
             dc,
+            &mut fonts,
             view,
             view.rect(label.bounds),
             &label.text,
@@ -223,7 +636,15 @@ fn draw_text_mask(dc: HDC, view: Geometry, panel: &Panel) {
     }
     for b in &panel.buttons {
         if let Action::Timer(_) = b.action {
-            text(dc, view, view.rect(b.bounds), b.caption(), Font::Body, true);
+            text(
+                dc,
+                &mut fonts,
+                view,
+                view.rect(b.bounds),
+                b.caption(),
+                Font::Body,
+                true,
+            );
         }
     }
 }
@@ -314,29 +735,17 @@ fn render_layers(
     render_profiled(view, panel, outgoing, feedback, skin, None, submit)
 }
 
-fn render_profiled(
+#[cfg(test)]
+fn render_layers_uncached(
     view: Geometry,
     panel: &Panel,
     outgoing: Option<&Panel>,
     feedback: Feedback,
     skin: &Skin,
-    mut probe: Option<&mut profile::Probe>,
     submit: impl FnOnce(HDC, SIZE, &[u32]) -> io::Result<()>,
 ) -> io::Result<()> {
     let width = view.px(view.size.width);
     let height = view.px(view.size.height);
-    if let Some(p) = probe.as_deref_mut() {
-        p.width_px = width;
-        p.height_px = height;
-        p.dpi = view.dpi();
-        p.animating = u8::from(view.animating());
-        p.outgoing = u8::from(view.outgoing());
-        p.solid = u8::from(skin.solid_surface());
-        p.has_cover = u8::from(matches!(
-            panel.artwork,
-            Some(super::panel::Artwork::Cover(_))
-        ));
-    }
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -349,11 +758,7 @@ fn render_profiled(
         },
         ..Default::default()
     };
-    // SAFETY: Both top-down DIBs hold width * height BGRA pixels and remain
-    // selected until their bitmaps are deleted. All GDI text is flushed to the
-    // mask before its coverage is read; submitted pixels are owned by the DIB.
     unsafe {
-        let t_surf = probe.is_some().then(std::time::Instant::now);
         let dc = CreateCompatibleDC(null_mut());
         if dc.is_null() {
             return Err(io::Error::last_os_error());
@@ -392,6 +797,156 @@ fn render_profiled(
             return Err(error);
         }
         let old_mask = SelectObject(mask_dc, mask_bitmap);
+        let count = width as usize * height as usize;
+        let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), count);
+        pixels.fill(0);
+        let passive = Feedback::default();
+        let layers = match outgoing {
+            Some(old) => [
+                (old, view.outgoing_alpha(), passive),
+                (panel, view.incoming_alpha(), feedback),
+            ],
+            None => [(panel, 1., feedback), (panel, 0., passive)],
+        };
+        {
+            let mut canvas = Raster {
+                pixels,
+                width: width as usize,
+                height: height as usize,
+                origin: POINT::default(),
+                dip: view.dip(),
+                skin,
+                blend: 1.,
+            };
+            let radius = (height as f32 * 0.5).min(view.px(skin.radius) as f32);
+            let ambient = match outgoing {
+                Some(old) => Ambient::between(
+                    Ambient::new(old.artwork.as_ref(), skin),
+                    Ambient::new(panel.artwork.as_ref(), skin),
+                    view.incoming_alpha(),
+                ),
+                None => Ambient::new(panel.artwork.as_ref(), skin),
+            };
+            canvas.backdrop(radius, ambient);
+            for (layer, weight, layer_feedback) in layers {
+                if weight <= 1. / 255. {
+                    continue;
+                }
+                let (content, origin) = view.fit(layer);
+                PatBlt(mask_dc, 0, 0, width, height, BLACKNESS);
+                SetBkMode(mask_dc, TRANSPARENT as i32);
+                SetViewportOrgEx(mask_dc, origin.x, origin.y, null_mut());
+                draw_text_mask_legacy(mask_dc, content, layer);
+                SetViewportOrgEx(mask_dc, 0, 0, null_mut());
+                GdiFlush();
+                canvas.origin = origin;
+                canvas.blend = weight;
+                shapes(&mut canvas, content, layer, layer_feedback);
+                let mask = std::slice::from_raw_parts(mask_bits.cast::<u32>(), count);
+                for label in &layer.labels {
+                    if matches!(label.font, Font::Symbol(_)) {
+                        continue;
+                    }
+                    let (ink, shadow) = label_ink(label.font, skin);
+                    canvas.ink_u32(
+                        mask,
+                        width as usize,
+                        content.rect(label.bounds),
+                        ink,
+                        shadow,
+                    );
+                }
+                for b in &layer.buttons {
+                    if let Action::Timer(_) = b.action {
+                        let style = style(*b, false, layer_feedback, skin);
+                        let shadow = if style.kind == ControlKind::Accent {
+                            0.
+                        } else {
+                            0.36
+                        };
+                        canvas.ink_u32(
+                            mask,
+                            width as usize,
+                            content.rect(b.bounds),
+                            style.foreground,
+                            shadow,
+                        );
+                    }
+                }
+            }
+        }
+        let output = std::slice::from_raw_parts(bits.cast::<u32>(), count);
+        let result = submit(
+            dc,
+            SIZE {
+                cx: width,
+                cy: height,
+            },
+            output,
+        );
+        SelectObject(mask_dc, old_mask);
+        DeleteObject(mask_bitmap);
+        DeleteDC(mask_dc);
+        SelectObject(dc, old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        result
+    }
+}
+
+fn render_profiled(
+    view: Geometry,
+    panel: &Panel,
+    outgoing: Option<&Panel>,
+    feedback: Feedback,
+    skin: &Skin,
+    mut probe: Option<&mut profile::Probe>,
+    submit: impl FnOnce(HDC, SIZE, &[u32]) -> io::Result<()>,
+) -> io::Result<()> {
+    let width = view.px(view.size.width);
+    let height = view.px(view.size.height);
+    if let Some(p) = probe.as_deref_mut() {
+        p.width_px = width;
+        p.height_px = height;
+        p.dpi = view.dpi();
+        p.animating = u8::from(view.animating());
+        p.outgoing = u8::from(view.outgoing());
+        p.solid = u8::from(skin.solid_surface());
+        p.has_cover = u8::from(matches!(
+            panel.artwork,
+            Some(super::panel::Artwork::Cover(_))
+        ));
+    }
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: Top-down DIB holds width * height BGRA pixels and remains selected
+    // until deleted. Text coverage masks are rasterized on cache miss in a
+    // compact scratch DIB and discarded before returning; submitted pixels are
+    // owned by the output DIB.
+    unsafe {
+        let t_surf = probe.is_some().then(std::time::Instant::now);
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let mut bits = null_mut();
+        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if bitmap.is_null() {
+            let error = io::Error::last_os_error();
+            DeleteDC(dc);
+            return Err(error);
+        }
+        let old = SelectObject(dc, bitmap);
         if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_surf) {
             p.surf_us += t0.elapsed().as_micros() as u64;
         }
@@ -442,12 +997,16 @@ fn render_profiled(
                 let (content, origin) = view.fit(layer);
                 let t_text = probe.is_some().then(std::time::Instant::now);
                 let a_text = probe.is_some().then(profile::AllocSnap::now);
-                PatBlt(mask_dc, 0, 0, width, height, BLACKNESS);
-                SetBkMode(mask_dc, TRANSPARENT as i32);
-                SetViewportOrgEx(mask_dc, origin.x, origin.y, null_mut());
-                draw_text_mask(mask_dc, content, layer);
-                SetViewportOrgEx(mask_dc, 0, 0, null_mut());
-                GdiFlush();
+                let mut gdi_mid = 0u32;
+                let masks = match prepare_text_masks(content, layer, &mut gdi_mid) {
+                    Ok(m) => m,
+                    Err(error) => {
+                        SelectObject(dc, old);
+                        DeleteObject(bitmap);
+                        DeleteDC(dc);
+                        return Err(error);
+                    }
+                };
                 if let (Some(p), Some(t0), Some(a0)) = (probe.as_deref_mut(), t_text, a_text) {
                     p.text_us += t0.elapsed().as_micros() as u64;
                     let a1 = profile::AllocSnap::now();
@@ -460,7 +1019,11 @@ fn render_profiled(
                     let _ = a0;
                     #[cfg(not(feature = "profile"))]
                     let _ = a1;
-                    p.gdi_mid = profile::gdi_objects();
+                    p.gdi_mid = if gdi_mid != 0 {
+                        gdi_mid
+                    } else {
+                        profile::gdi_objects()
+                    };
                 }
                 canvas.origin = origin;
                 canvas.blend = weight;
@@ -472,37 +1035,43 @@ fn render_profiled(
                     raster_total += us;
                 }
                 let t_ink = probe.is_some().then(std::time::Instant::now);
-                // Borrow only after GDI has flushed this layer. The next
-                // layer clears and writes to the same mask bitmap.
-                let mask = std::slice::from_raw_parts(mask_bits.cast::<u32>(), count);
+                let mut mask_idx = 0usize;
                 for label in &layer.labels {
                     if matches!(label.font, Font::Symbol(_)) {
                         continue;
                     }
-                    let (ink, shadow) = label_ink(label.font, skin);
-                    canvas.ink(
-                        mask,
-                        width as usize,
-                        content.rect(label.bounds),
-                        ink,
-                        shadow,
-                    );
+                    if let Some(m) = masks.get(mask_idx) {
+                        let (ink, shadow) = label_ink(label.font, skin);
+                        canvas.ink(
+                            &m.alpha,
+                            m.width,
+                            m.height,
+                            content.rect(label.bounds),
+                            ink,
+                            shadow,
+                        );
+                    }
+                    mask_idx += 1;
                 }
                 for b in &layer.buttons {
                     if let Action::Timer(_) = b.action {
-                        let style = style(*b, false, layer_feedback, skin);
-                        let shadow = if style.kind == ControlKind::Accent {
-                            0.
-                        } else {
-                            0.36
-                        };
-                        canvas.ink(
-                            mask,
-                            width as usize,
-                            content.rect(b.bounds),
-                            style.foreground,
-                            shadow,
-                        );
+                        if let Some(m) = masks.get(mask_idx) {
+                            let style = style(*b, false, layer_feedback, skin);
+                            let shadow = if style.kind == ControlKind::Accent {
+                                0.
+                            } else {
+                                0.36
+                            };
+                            canvas.ink(
+                                &m.alpha,
+                                m.width,
+                                m.height,
+                                content.rect(b.bounds),
+                                style.foreground,
+                                shadow,
+                            );
+                        }
+                        mask_idx += 1;
                     }
                 }
                 if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_ink) {
@@ -539,9 +1108,6 @@ fn render_profiled(
             p.submit_us = t0.elapsed().as_micros() as u64;
         }
         let t_drop = probe.is_some().then(std::time::Instant::now);
-        SelectObject(mask_dc, old_mask);
-        DeleteObject(mask_bitmap);
-        DeleteDC(mask_dc);
         SelectObject(dc, old);
         DeleteObject(bitmap);
         DeleteDC(dc);

@@ -1,5 +1,13 @@
 # INV Island decisions
 
+## Phase 2 · 28 December 2026 · P2.3 stall diagnosis, CPU mask/artwork caching and frame anchoring
+
+Per-frame GDI font churn (`CreateFontW`/`DeleteObject`) caused up to `35–88 ms` stalls and ~`1.1 ms` median text overhead, while repeated album-art lamination, redundant `Timer` ring `atan2` calls, and per-pixel control shading dominated `shapes_us` (`1.1–2.4 ms`). To remove both without keeping GDI objects alive at rest:
+
+- **CPU text mask cache (`TEXT_CACHE`):** [paint.rs](../src/desktop/paint.rs) caches up to 32 8-bit glyph masks per DPI (stack `[u16; 128]` UTF-16 buffer, batch `FontBatch` + compact scratch DIB on misses only, `gdi_post = 1` always). Omitting the full-surface text DIB on cache hits dropped median `text_us` to `2–4 µs` (`0` text allocations) and `surf_us` by ~35% in [paired trials](evidence/phase2/p2-3-text-paired.json).
+- **Weak-keyed artwork cache (`ART_CACHE`):** [raster.rs](../src/desktop/paint/raster.rs) caches `cover_tones` and pre-laminated cover/placeholder overlays keyed via `Weak<[u8]>` so released media covers are purged immediately (`prune_dead`), alongside `paint::clear_caches()` on hide, lock, suspend, and exit.
+- **Controls, symbols, and Frame-1 anchor:** `Raster::control` hoists per-row fills/alphas and exits early on disabled buttons; `Raster::symbol` gates `Timer` progress `atan2` to a single evaluation inside the ring annulus. `message_loop` in [mod.rs](../src/desktop/mod.rs) captures `dispatch_start` before a rest-to-motion message and schedules Frame 1 with `next_grid_deadline`, removing the `12–14 ms` Frame-0 latency offset. The per-frame output DIB surface stays uncached so rest GDI handles remain `1`. See [P2.3 notes](milestones/P2-3-optimize.md).
+
 ## Phase 2 · 27 December 2026 · P2.1 profiling baseline & post-P2 assistant direction
 
 Opt-in profiling lives behind `--features profile` ([src/desktop/profile.rs](../src/desktop/profile.rs)) and stays inactive unless `--profile` is passed on the CLI, keeping normal `0.1` release builds free of `#[global_allocator]` or timing overhead.

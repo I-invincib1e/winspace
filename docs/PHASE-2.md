@@ -1,6 +1,6 @@
 # INV Island · Phase 2
 
-**Phase 2 · Skydive verified · Motion implemented · Rendering optimization in progress**
+**Phase 2 · Skydive verified · Motion and P2.3 rendering optimizations verified · Ready for P2.4 review**
 
 **Open Skydive** is available in the [opt-in Windows tray build](milestones/P2-skydive.md). Invi confirmed the live menu launches it directly. This is the only assistant integration in scope. Keep the compact island dedicated to playback and focus. Opening an external app always takes an explicit command.
 
@@ -26,7 +26,7 @@ flowchart TD
 | P2.0 · Direct access | Feature-gated **Open Skydive** in the tray. Suppress duplicate launch requests and offer a retry after failure. | [Passed locally](milestones/P2-skydive.md). Retest on a clean machine and after ChatGPT updates. |
 | P2.1 · Profile | Use the same hardware, scale, power mode, release settings and workload for baseline and changes. Add opt-in timings around geometry, rasterization, text and submission. Count allocations and GDI handles. | [Baseline recorded](milestones/P2-1-profile.md) ([raw JSON](evidence/phase2/p2-1-baseline.json)). CPU, memory, allocations, GDI handles and frame intervals measured across idle, 30 open/close cycles, 100 expansions, timer ticks, track changes, rapid reversals and 100%/125%/150% DPI. |
 | P2.2 · Motion | Retarget the [resize](../src/desktop/geometry.rs), crossfade [native layers](../src/desktop/paint.rs) and schedule [frame deadlines](../src/desktop/mod.rs) against display cadence. | [Native frame samples and submission timings](milestones/P2-2-motion.md) at 100%, 125% and 150%. Check perceived motion and displayed frames separately. |
-| P2.3 · Optimize | Start with the largest measured cost. Try one change per comparison. Keep only repeatable improvements. | [Backdrop comparison and full profile](milestones/P2-2-motion.md) recorded. Investigate occasional stalls during track changes and scaling. |
+| P2.3 · Optimize | Start with the largest measured cost. Try one change per comparison. Keep only repeatable improvements. | [Backdrop comparison](milestones/P2-2-motion.md) and [P2.3 stall, text, artwork, and control optimizations](milestones/P2-3-optimize.md) recorded (`text_us` `1.1 ms -> 3–4 µs` paired, artwork/controls/Frame-1 anchor headless pixel-exact verified). |
 | P2.4 · Quick controls | Choose one repeated need from the [daily log](milestones/M5-daily-review.md). Keep secondary actions in the tray or pinned detail. | Test the real workflow with both skins, keyboard, mouse, reduced motion and Flow Launcher. |
 | P2.5 · Release review | Run the original R1–R10 checks on the candidate, including local operation with no assistant installed. Keep launch actions separate from offline workloads. | Record build identity, before/after results, observed regressions, owner decision and rollback instructions. |
 
