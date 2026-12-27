@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use super::super::{media::EDGE, panel::Artwork};
 use super::*;
 use crate::skin::Preset;
@@ -36,6 +38,23 @@ fn sample_cover() -> Artwork {
 fn pixels(view: Geometry, panel: &Panel, feedback: Feedback, skin: &Skin) -> Vec<u32> {
     let mut data = Vec::new();
     render(view, panel, feedback, skin, |_, size, buf| {
+        assert_eq!(buf.len(), (size.cx * size.cy) as usize);
+        data.extend_from_slice(buf);
+        Ok(())
+    })
+    .unwrap();
+    data
+}
+
+fn pixels_layers(
+    view: Geometry,
+    panel: &Panel,
+    outgoing: Option<&Panel>,
+    feedback: Feedback,
+    skin: &Skin,
+) -> Vec<u32> {
+    let mut data = Vec::new();
+    render_layers(view, panel, outgoing, feedback, skin, |_, size, buf| {
         assert_eq!(buf.len(), (size.cx * size.cy) as usize);
         data.extend_from_slice(buf);
         Ok(())
@@ -381,6 +400,65 @@ fn keyboard_and_hover_ink_do_not_expand_the_click_surface() {
                 assert!(base.iter().zip(changed).all(|(&a, b)| (a == 0) == (b == 0)));
             }
         }
+    }
+}
+
+#[test]
+fn crossfade_blends_native_layers_and_keeps_transparent_corners() {
+    let skin = Skin::default();
+    let media = Media {
+        title: "Night Signal".into(),
+        artist: Some("Nova Vale".into()),
+        playback: Playback::Playing,
+        supported: vec![Transport::Previous, Transport::Pause, Transport::Next],
+    };
+    let compact = Panel::build(View::Music(&media), Some(sample_cover()), "09:41").unwrap();
+    let expanded = Panel::build(
+        View::Expanded {
+            media: Some(&media),
+            focus: None,
+            actions: &[TimerAction::Start],
+        },
+        Some(sample_cover()),
+        "",
+    )
+    .unwrap();
+    let duration = Duration::from_millis(180);
+    for dpi in [96, 120, 144] {
+        let mut view = Geometry::new(dpi, compact.size);
+        view.animate_to(expanded.size, Duration::ZERO, duration);
+        let start = pixels_layers(view, &expanded, Some(&compact), Feedback::default(), &skin);
+        let old_only = pixels_layers(view, &compact, None, Feedback::default(), &skin);
+        assert_eq!(
+            start, old_only,
+            "start matches the outgoing layer at {dpi} DPI"
+        );
+
+        view.advance(Duration::from_millis(90));
+        assert!(view.outgoing_alpha() > 0.);
+        assert!(view.incoming_alpha() > 0.);
+        let cross = pixels_layers(view, &expanded, Some(&compact), Feedback::default(), &skin);
+        let old_at_mid = pixels_layers(view, &compact, None, Feedback::default(), &skin);
+        let new_at_mid = pixels_layers(view, &expanded, None, Feedback::default(), &skin);
+        assert_ne!(cross, old_at_mid);
+        assert_ne!(cross, new_at_mid);
+        let width = view.px(view.size.width) as usize;
+        let height = view.px(view.size.height) as usize;
+        assert_eq!(cross.len(), width * height);
+        for i in [0, width - 1, width * (height - 1), width * height - 1] {
+            assert_eq!(cross[i], 0, "crossfade corner {i} at {dpi} DPI");
+        }
+        assert!(
+            cross
+                .iter()
+                .all(|p| { [0, 8, 16].iter().all(|shift| (p >> shift) & 255 <= p >> 24) })
+        );
+
+        view.advance(duration);
+        assert!(!view.animating());
+        let end = pixels_layers(view, &expanded, Some(&compact), Feedback::default(), &skin);
+        let new_only = pixels_layers(view, &expanded, None, Feedback::default(), &skin);
+        assert_eq!(end, new_only, "end matches the incoming layer at {dpi} DPI");
     }
 }
 

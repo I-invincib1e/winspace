@@ -44,7 +44,7 @@ fn music(clock: &FakeClock) -> Controller {
     ui
 }
 use super::geometry::{Geometry, Hit};
-use super::panel::{Action, Panel, Size};
+use super::panel::{Action, Bounds, Button, Panel, Size};
 
 fn panel(ui: &Controller) -> &Panel {
     ui.panel.as_ref().expect("visible panel")
@@ -177,6 +177,21 @@ fn reduced_motion_finishes_an_active_transition_and_skips_new_frames() {
     assert_eq!(g.size, small);
     assert!(!g.outgoing());
     assert!(!g.animating());
+
+    // Reduced motion also commits a different target mid-transition.
+    let mut mid = Geometry::new(96, small);
+    mid.animate_to(large, Duration::ZERO, Duration::from_millis(180));
+    mid.advance(Duration::from_millis(60));
+    assert!(mid.animating());
+    assert_ne!(mid.size, small);
+    assert_ne!(mid.size, large);
+    mid.animate_to(small, Duration::from_millis(60), Duration::ZERO);
+    assert_eq!(mid.size, small);
+    assert_eq!(mid.alpha, 255);
+    assert_eq!(mid.outgoing_alpha(), 0.);
+    assert_eq!(mid.incoming_alpha(), 1.);
+    assert!(!mid.outgoing());
+    assert!(!mid.animating());
 }
 
 #[test]
@@ -451,8 +466,39 @@ fn motion_shares_control_positions_with_hit_testing_and_ends_at_180_ms() {
     g.animate_to(expanded.size, Duration::ZERO, Duration::from_millis(180));
     g.advance(Duration::from_millis(90));
     assert!(!g.outgoing());
-    assert!(g.alpha < 255);
+    assert_eq!(g.alpha, 255);
+    assert!((g.outgoing_alpha() - 0.5).abs() < 0.001);
+    assert!((g.incoming_alpha() - 0.5).abs() < 0.001);
     assert_eq!(g.size.width, 294);
+    let (content, origin) = g.fit(expanded);
+    assert_eq!(content.dpi(), 120, "layers stay at native pixel scale");
+    let bounds = (g.px(g.size.width), g.px(g.size.height));
+    let mut clipped = 0;
+    let mut interactive = 0;
+    for button in &expanded.buttons {
+        let r = content.rect(button.bounds);
+        let point = POINT {
+            x: origin.x + (r.left + r.right) / 2,
+            y: origin.y + (r.top + r.bottom) / 2,
+        };
+        let visible = (0..bounds.0).contains(&point.x) && (0..bounds.1).contains(&point.y);
+        if visible {
+            interactive += 1;
+            assert_eq!(g.hit(expanded, point), Hit::Control(button.action));
+        } else {
+            clipped += 1;
+            assert_eq!(
+                g.hit(expanded, point),
+                Hit::Disabled,
+                "clipped controls outside the animated shell stay clear"
+            );
+        }
+    }
+    assert!(interactive > 0 && clipped > 0);
+    g.advance(Duration::from_millis(180));
+    assert!(!g.animating());
+    assert_eq!(g.alpha, 255);
+    assert_eq!(g.size, expanded.size);
     let (content, origin) = g.fit(expanded);
     for button in &expanded.buttons {
         let r = content.rect(button.bounds);
@@ -462,10 +508,212 @@ fn motion_shares_control_positions_with_hit_testing_and_ends_at_180_ms() {
         };
         assert_eq!(g.hit(expanded, point), Hit::Control(button.action));
     }
-    g.advance(Duration::from_millis(180));
+}
+
+#[test]
+fn reversals_retarget_size_and_weights_without_jumps_or_overshoot() {
+    let compact = Size {
+        width: 264,
+        height: 36,
+    };
+    let expanded = Size {
+        width: 372,
+        height: 144,
+    };
+    let duration = Duration::from_millis(180);
+    let start = Duration::from_millis(500);
+    for fraction in [0.1f32, 0.5, 0.9] {
+        let mut g = Geometry::new(120, compact);
+        g.animate_to(expanded, start, duration);
+        g.advance(start + duration.mul_f32(fraction));
+        let size_before = g.size;
+        let out_before = g.outgoing_alpha();
+        let in_before = g.incoming_alpha();
+        assert!((out_before + in_before - 1.).abs() < 0.001);
+
+        let reverse_at = start + duration.mul_f32(fraction);
+        g.animate_to(compact, reverse_at, duration);
+        assert_eq!(g.size, size_before, "reversal at {fraction}");
+        assert_eq!(g.outgoing_size(), expanded);
+        assert!((g.outgoing_alpha() - in_before).abs() < 0.001);
+        assert!((g.incoming_alpha() - out_before).abs() < 0.001);
+
+        let mut last_width = g.size.width;
+        for step in 1..=20 {
+            g.advance(reverse_at + Duration::from_millis(step * 9));
+            assert!(
+                (compact.width..=expanded.width).contains(&g.size.width)
+                    && (compact.height..=expanded.height).contains(&g.size.height),
+                "reversal at {fraction} left the work area: {:?}",
+                g.size
+            );
+            assert!(
+                g.size.width <= last_width,
+                "reversal at {fraction} step {step} moved away from target"
+            );
+            last_width = g.size.width;
+            assert!((g.outgoing_alpha() + g.incoming_alpha() - 1.).abs() < 0.001);
+        }
+        g.advance(reverse_at + duration);
+        assert_eq!(g.size, compact);
+        assert!(!g.animating());
+        assert!(!g.outgoing());
+        assert_eq!(g.alpha, 255);
+    }
+}
+
+#[test]
+fn retargeting_during_resize_keeps_layers_and_weights_continuous() {
+    let compact = Size {
+        width: 264,
+        height: 36,
+    };
+    let expanded = Size {
+        width: 372,
+        height: 144,
+    };
+    let intermediate = Size {
+        width: 200,
+        height: 80,
+    };
+    let duration = Duration::from_millis(180);
+    let mut g = Geometry::new(144, compact);
+    g.animate_to(expanded, Duration::ZERO, duration);
+    g.advance(Duration::from_millis(90));
+    let size = g.size;
+    let out = g.outgoing_alpha();
+    let incoming = g.incoming_alpha();
+
+    // A new content update aimed at the same layout keeps the existing fade.
+    g.animate_to(expanded, Duration::from_millis(90), duration);
+    assert_eq!(g.size, size);
+    assert_eq!(g.outgoing_size(), compact);
+    assert!((g.outgoing_alpha() - out).abs() < 0.001);
+    assert!((g.incoming_alpha() - incoming).abs() < 0.001);
+
+    // A third layout inherits the dominant layer instead of resetting opacity.
+    g.animate_to(intermediate, Duration::from_millis(90), duration);
+    assert_eq!(g.size, size);
+    assert!((g.outgoing_alpha() + g.incoming_alpha() - 1.).abs() < 0.001);
+    g.advance(Duration::from_millis(270));
+    assert_eq!(g.size, intermediate);
     assert!(!g.animating());
-    assert_eq!(g.alpha, 255);
-    assert_eq!(g.size, expanded.size);
+}
+
+#[test]
+fn departing_layer_is_not_interactive_and_action_changes_cancel_a_press() {
+    let clock = FakeClock::default();
+    let old_action = Action::Timer(TimerAction::Start);
+    let old = Panel {
+        size: Size {
+            width: 264,
+            height: 36,
+        },
+        labels: Vec::new(),
+        buttons: vec![Button {
+            bounds: Bounds(180, 4, 72, 28),
+            action: old_action,
+            enabled: true,
+        }],
+        artwork: None,
+        divider: false,
+    };
+    let new = Panel {
+        size: Size {
+            width: 96,
+            height: 28,
+        },
+        labels: Vec::new(),
+        buttons: Vec::new(),
+        artwork: None,
+        divider: false,
+    };
+    let mut window = super::Window {
+        ui: music(&clock),
+        adapter: None,
+        loader: None,
+        reduced: false,
+        tracker: None,
+        geometry: Geometry::new(120, old.size),
+        previous: Some(old.clone()),
+        inside: true,
+        hot: None,
+        pressed: None,
+        return_to: std::ptr::null_mut(),
+    };
+    window.ui.panel = Some(new.clone());
+    window
+        .geometry
+        .animate_to(new.size, Duration::ZERO, Duration::from_millis(180));
+    window.geometry.advance(Duration::from_millis(20));
+    assert!(window.geometry.outgoing(), "outgoing alpha still dominates");
+    assert_eq!(window.displayed(), Some(&new));
+    let r = Geometry::new(120, old.size).rect(old.buttons[0].bounds);
+    let departing = POINT {
+        x: (r.left + r.right) / 2,
+        y: (r.top + r.bottom) / 2,
+    };
+    assert_eq!(
+        window.hit(departing),
+        Hit::Disabled,
+        "the visible outgoing button receives no click"
+    );
+    assert_eq!(window.pointer(departing, true), (None, false));
+    let (released, repaint) = window.pointer(departing, false);
+    assert_eq!(released, Some(Hit::Disabled));
+    assert!(!repaint);
+
+    // Switch to a settled active button, press it, then change its action
+    // before release: the stale press is cancelled rather than activating.
+    let action = Action::Timer(TimerAction::Pause);
+    let mut active = new.clone();
+    active.buttons.push(Button {
+        bounds: Bounds(10, 2, 40, 24),
+        action,
+        enabled: true,
+    });
+    window.geometry = Geometry::new(120, active.size);
+    window.previous = None;
+    window.ui.panel = Some(active.clone());
+    let r = window.geometry.rect(active.buttons[0].bounds);
+    let inside = POINT {
+        x: (r.left + r.right) / 2,
+        y: (r.top + r.bottom) / 2,
+    };
+    assert_eq!(window.hit(inside), Hit::Control(action));
+    assert!(window.pointer(inside, true).1, "press repaints immediately");
+    assert_eq!(window.pressed, Some(Hit::Control(action)));
+    active.buttons[0].action = Action::Timer(TimerAction::Resume);
+    window.ui.panel = Some(active);
+    assert_eq!(window.pointer(inside, false).0, None);
+    assert_eq!(window.pressed, None);
+}
+
+#[test]
+fn frame_grid_skips_missed_slots_and_uses_display_cadence() {
+    use std::time::Instant;
+    assert_eq!(super::frame_period(60), Duration::from_nanos(16_666_666));
+    assert_eq!(super::frame_period(144), Duration::from_nanos(6_944_444));
+    assert_eq!(super::frame_period(0), super::frame_period(60));
+    assert_eq!(super::timeout_millis(Duration::from_micros(1)), 1);
+    assert_eq!(super::timeout_millis(Duration::from_millis(17)), 17);
+
+    let period = super::frame_period(60);
+    let origin = Instant::now();
+    let due = origin + period;
+    assert_eq!(
+        super::next_grid_deadline(due, due, period),
+        due + period,
+        "a deadline consumed on time schedules the next slot"
+    );
+    let late = due + Duration::from_millis(20);
+    let next = super::next_grid_deadline(due, late, period);
+    assert_eq!(next, origin + period + period + period);
+    assert!(next > late);
+    let stalled = due + Duration::from_millis(200);
+    let skipped = super::next_grid_deadline(due, stalled, period);
+    assert!(skipped > stalled);
+    assert!(skipped <= stalled + period);
 }
 
 #[test]

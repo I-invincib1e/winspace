@@ -242,6 +242,7 @@ pub fn draw(
     hwnd: HWND,
     view: Geometry,
     panel: &Panel,
+    outgoing: Option<&Panel>,
     feedback: Feedback,
     skin: &Skin,
     mut probe: Option<&mut profile::Probe>,
@@ -257,27 +258,35 @@ pub fn draw(
         SourceConstantAlpha: view.alpha,
         AlphaFormat: AC_SRC_ALPHA as u8,
     };
-    render_profiled(view, panel, feedback, skin, probe, |dc, size, _| {
-        // SAFETY: The DIB stays selected for the entire synchronous copy.
-        let result = unsafe {
-            UpdateLayeredWindow(
-                hwnd,
-                null_mut(),
-                &position,
-                &size,
-                dc,
-                &POINT::default(),
-                0,
-                &blend,
-                ULW_ALPHA,
-            )
-        };
-        if result == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
-        }
-    })
+    render_profiled(
+        view,
+        panel,
+        outgoing,
+        feedback,
+        skin,
+        probe,
+        |dc, size, _| {
+            // SAFETY: The DIB stays selected for the entire synchronous copy.
+            let result = unsafe {
+                UpdateLayeredWindow(
+                    hwnd,
+                    null_mut(),
+                    &position,
+                    &size,
+                    dc,
+                    &POINT::default(),
+                    0,
+                    &blend,
+                    ULW_ALPHA,
+                )
+            };
+            if result == 0 {
+                Err(io::Error::last_os_error())
+            } else {
+                Ok(())
+            }
+        },
+    )
 }
 
 // Offscreen tests and the live window use exactly the same pixel path: CPU
@@ -290,12 +299,25 @@ fn render(
     skin: &Skin,
     submit: impl FnOnce(HDC, SIZE, &[u32]) -> io::Result<()>,
 ) -> io::Result<()> {
-    render_profiled(view, panel, feedback, skin, None, submit)
+    render_layers(view, panel, None, feedback, skin, submit)
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+fn render_layers(
+    view: Geometry,
+    panel: &Panel,
+    outgoing: Option<&Panel>,
+    feedback: Feedback,
+    skin: &Skin,
+    submit: impl FnOnce(HDC, SIZE, &[u32]) -> io::Result<()>,
+) -> io::Result<()> {
+    render_profiled(view, panel, outgoing, feedback, skin, None, submit)
 }
 
 fn render_profiled(
     view: Geometry,
     panel: &Panel,
+    outgoing: Option<&Panel>,
     feedback: Feedback,
     skin: &Skin,
     mut probe: Option<&mut profile::Probe>,
@@ -370,101 +392,126 @@ fn render_profiled(
             return Err(error);
         }
         let old_mask = SelectObject(mask_dc, mask_bitmap);
-        PatBlt(mask_dc, 0, 0, width, height, BLACKNESS);
         if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_surf) {
             p.surf_us += t0.elapsed().as_micros() as u64;
         }
-        let t_fit = probe.is_some().then(std::time::Instant::now);
-        let (content, origin) = view.fit(panel);
-        if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_fit) {
-            p.geo_us += t0.elapsed().as_micros() as u64;
-        }
-        let t_text = probe.is_some().then(std::time::Instant::now);
-        let a_text = probe.is_some().then(profile::AllocSnap::now);
-        SetBkMode(mask_dc, TRANSPARENT as i32);
-        SetViewportOrgEx(mask_dc, origin.x, origin.y, null_mut());
-        draw_text_mask(mask_dc, content, panel);
-        SetViewportOrgEx(mask_dc, 0, 0, null_mut());
-        GdiFlush();
-        if let (Some(p), Some(t0), Some(a0)) = (probe.as_deref_mut(), t_text, a_text) {
-            p.text_us = t0.elapsed().as_micros() as u64;
-            let a1 = profile::AllocSnap::now();
-            #[cfg(feature = "profile")]
-            {
-                let d = a1.delta(a0);
-                p.text_alloc = d.allocs + d.reallocs;
-            }
-            #[cfg(not(feature = "profile"))]
-            let _ = a0;
-            #[cfg(not(feature = "profile"))]
-            let _ = a1;
-            p.gdi_mid = profile::gdi_objects();
-        }
 
         let count = width as usize * height as usize;
-        let t_raster = probe.is_some().then(std::time::Instant::now);
         let a_raster = probe.is_some().then(profile::AllocSnap::now);
         let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), count);
         pixels.fill(0);
+        let passive = Feedback::default();
+        let layers = match outgoing {
+            Some(old) => [
+                (old, view.outgoing_alpha(), passive),
+                (panel, view.incoming_alpha(), feedback),
+            ],
+            None => [(panel, 1., feedback), (panel, 0., passive)],
+        };
+        let mut raster_total = 0u64;
         {
             let mask = std::slice::from_raw_parts(mask_bits.cast::<u32>(), count);
             let mut canvas = Raster {
                 pixels,
                 width: width as usize,
                 height: height as usize,
-                origin,
+                origin: POINT::default(),
                 dip: view.dip(),
                 skin,
+                blend: 1.,
             };
             let radius = (height as f32 * 0.5).min(view.px(skin.radius) as f32);
-            let ambient = Ambient::new(panel.artwork.as_ref(), skin);
+            let ambient = match outgoing {
+                Some(old) => Ambient::between(
+                    Ambient::new(old.artwork.as_ref(), skin),
+                    Ambient::new(panel.artwork.as_ref(), skin),
+                    view.incoming_alpha(),
+                ),
+                None => Ambient::new(panel.artwork.as_ref(), skin),
+            };
             let t_bd = probe.is_some().then(std::time::Instant::now);
             canvas.backdrop(radius, ambient);
             if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_bd) {
-                p.backdrop_us = t0.elapsed().as_micros() as u64;
+                let us = t0.elapsed().as_micros() as u64;
+                p.backdrop_us += us;
+                raster_total += us;
             }
-            let t_sh = probe.is_some().then(std::time::Instant::now);
-            shapes(&mut canvas, content, panel, feedback);
-            if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_sh) {
-                p.shapes_us = t0.elapsed().as_micros() as u64;
-            }
-            let t_ink = probe.is_some().then(std::time::Instant::now);
-            for label in &panel.labels {
-                if matches!(label.font, Font::Symbol(_)) {
+            for (layer, weight, layer_feedback) in layers {
+                if weight <= 1. / 255. {
                     continue;
                 }
-                let (ink, shadow) = label_ink(label.font, skin);
-                canvas.ink(
-                    mask,
-                    width as usize,
-                    content.rect(label.bounds),
-                    ink,
-                    shadow,
-                );
-            }
-            for b in &panel.buttons {
-                if let Action::Timer(_) = b.action {
-                    let style = style(*b, false, feedback, skin);
-                    let shadow = if style.kind == ControlKind::Accent {
-                        0.
-                    } else {
-                        0.36
-                    };
+                let (content, origin) = view.fit(layer);
+                let t_text = probe.is_some().then(std::time::Instant::now);
+                let a_text = probe.is_some().then(profile::AllocSnap::now);
+                PatBlt(mask_dc, 0, 0, width, height, BLACKNESS);
+                SetBkMode(mask_dc, TRANSPARENT as i32);
+                SetViewportOrgEx(mask_dc, origin.x, origin.y, null_mut());
+                draw_text_mask(mask_dc, content, layer);
+                SetViewportOrgEx(mask_dc, 0, 0, null_mut());
+                GdiFlush();
+                if let (Some(p), Some(t0), Some(a0)) = (probe.as_deref_mut(), t_text, a_text) {
+                    p.text_us += t0.elapsed().as_micros() as u64;
+                    let a1 = profile::AllocSnap::now();
+                    #[cfg(feature = "profile")]
+                    {
+                        let d = a1.delta(a0);
+                        p.text_alloc += d.allocs + d.reallocs;
+                    }
+                    #[cfg(not(feature = "profile"))]
+                    let _ = a0;
+                    #[cfg(not(feature = "profile"))]
+                    let _ = a1;
+                    p.gdi_mid = profile::gdi_objects();
+                }
+                canvas.origin = origin;
+                canvas.blend = weight;
+                let t_sh = probe.is_some().then(std::time::Instant::now);
+                shapes(&mut canvas, content, layer, layer_feedback);
+                if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_sh) {
+                    let us = t0.elapsed().as_micros() as u64;
+                    p.shapes_us += us;
+                    raster_total += us;
+                }
+                let t_ink = probe.is_some().then(std::time::Instant::now);
+                for label in &layer.labels {
+                    if matches!(label.font, Font::Symbol(_)) {
+                        continue;
+                    }
+                    let (ink, shadow) = label_ink(label.font, skin);
                     canvas.ink(
                         mask,
                         width as usize,
-                        content.rect(b.bounds),
-                        style.foreground,
+                        content.rect(label.bounds),
+                        ink,
                         shadow,
                     );
                 }
-            }
-            if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_ink) {
-                p.ink_us = t0.elapsed().as_micros() as u64;
+                for b in &layer.buttons {
+                    if let Action::Timer(_) = b.action {
+                        let style = style(*b, false, layer_feedback, skin);
+                        let shadow = if style.kind == ControlKind::Accent {
+                            0.
+                        } else {
+                            0.36
+                        };
+                        canvas.ink(
+                            mask,
+                            width as usize,
+                            content.rect(b.bounds),
+                            style.foreground,
+                            shadow,
+                        );
+                    }
+                }
+                if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_ink) {
+                    let us = t0.elapsed().as_micros() as u64;
+                    p.ink_us += us;
+                    raster_total += us;
+                }
             }
         }
-        if let (Some(p), Some(t0), Some(a0)) = (probe.as_deref_mut(), t_raster, a_raster) {
-            p.raster_us = t0.elapsed().as_micros() as u64;
+        if let (Some(p), Some(a0)) = (probe.as_deref_mut(), a_raster) {
+            p.raster_us = raster_total;
             let a1 = profile::AllocSnap::now();
             #[cfg(feature = "profile")]
             {

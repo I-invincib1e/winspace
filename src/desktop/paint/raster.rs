@@ -27,19 +27,20 @@ pub(super) enum ControlKind {
 pub(super) struct Ambient {
     primary: Rgb,
     secondary: Rgb,
-    amount: f32,
-    cover: bool,
+    primary_gain: f32,
+    secondary_gain: f32,
 }
 
 impl Ambient {
     pub fn new(artwork: Option<&Artwork>, skin: &Skin) -> Self {
         let accent = channels(skin.accent);
         let foreground = channels(skin.foreground);
+        let fallback_amount = 0.58 + 0.32 * chroma(accent);
         let fallback = Self {
             primary: accent,
             secondary: mix(accent, foreground, 0.35),
-            amount: 0.58 + 0.32 * chroma(accent),
-            cover: false,
+            primary_gain: 0.13 * fallback_amount,
+            secondary_gain: 0.09 * fallback_amount,
         };
         let Some(Artwork::Cover(pixels)) = artwork else {
             return fallback;
@@ -47,11 +48,24 @@ impl Ambient {
         let Some((a, b)) = cover_tones(pixels) else {
             return fallback;
         };
+        let amount = (0.72 + 0.32 * chroma(a).max(chroma(b))).min(1.);
         Self {
             primary: a,
             secondary: b,
-            amount: (0.72 + 0.32 * chroma(a).max(chroma(b))).min(1.),
-            cover: true,
+            primary_gain: 0.27 * amount,
+            secondary_gain: 0.20 * amount,
+        }
+    }
+
+    /// Blend two ambience palettes so the glass tint crossfades with the
+    /// content layers instead of switching at the midpoint.
+    pub fn between(a: Self, b: Self, weight: f32) -> Self {
+        let t = weight.clamp(0., 1.);
+        Self {
+            primary: mix(a.primary, b.primary, t),
+            secondary: mix(a.secondary, b.secondary, t),
+            primary_gain: a.primary_gain + (b.primary_gain - a.primary_gain) * t,
+            secondary_gain: a.secondary_gain + (b.secondary_gain - a.secondary_gain) * t,
         }
     }
 }
@@ -286,6 +300,27 @@ fn expand(rect: RECT, amount: i32) -> RECT {
     }
 }
 
+/// Blend a premultiplied pixel from `base` toward `out` by `weight`.
+#[inline]
+fn blend_pixel(base: u32, out: u32, weight: f32) -> u32 {
+    if weight >= 1. {
+        return out;
+    }
+    if weight <= 0. {
+        return base;
+    }
+    let mix = |shift: u32| {
+        let a = ((base >> shift) & 255) as f32;
+        let b = ((out >> shift) & 255) as f32;
+        (a + (b - a) * weight + 0.5) as u32
+    };
+    let alpha = mix(24).min(255);
+    let r = mix(16).min(alpha);
+    let g = mix(8).min(alpha);
+    let b = mix(0).min(alpha);
+    (alpha << 24) | (r << 16) | (g << 8) | b
+}
+
 pub(super) struct Raster<'a> {
     pub pixels: &'a mut [u32],
     pub width: usize,
@@ -293,6 +328,9 @@ pub(super) struct Raster<'a> {
     pub origin: POINT,
     pub dip: f32,
     pub skin: &'a Skin,
+    /// Crossfade weight for the layer currently being drawn. The backdrop is
+    /// always drawn at full weight; layer shapes and ink use this blend.
+    pub blend: f32,
 }
 
 impl Raster<'_> {
@@ -301,7 +339,7 @@ impl Raster<'_> {
     fn region(&mut self, rect: RECT, sample: impl Fn(f32, f32, u32) -> u32) {
         let w = rect.right - rect.left;
         let h = rect.bottom - rect.top;
-        if w <= 0 || h <= 0 || self.width == 0 {
+        if w <= 0 || h <= 0 || self.width == 0 || self.blend <= 0. {
             return;
         }
         let left = rect.left + self.origin.x;
@@ -319,7 +357,9 @@ impl Raster<'_> {
                 let pixel = &mut self.pixels[line + col as usize];
                 // A bloom or focus ring must never grow the native hit surface.
                 if *pixel != 0 {
-                    *pixel = sample(x, y, *pixel);
+                    let base = *pixel;
+                    let out = sample(x, y, base);
+                    *pixel = blend_pixel(base, out, self.blend);
                 }
             }
         }
@@ -363,8 +403,8 @@ impl Raster<'_> {
         } else {
             0.945
         };
-        let primary = if ambient.cover { 0.27 } else { 0.13 } * ambient.amount;
-        let secondary = if ambient.cover { 0.20 } else { 0.09 } * ambient.amount;
+        let primary = ambient.primary_gain;
+        let secondary = ambient.secondary_gain;
         let columns: Vec<_> = (0..self.width)
             .map(|x| {
                 let u = (x as f32 + 0.5) / w;
@@ -926,7 +966,7 @@ impl Raster<'_> {
     /// Composite a GDI-rendered white-on-black coverage mask in a chosen ink.
     /// `shadow` adds a one-pixel drop below the glyphs for legibility.
     pub fn ink(&mut self, mask: &[u32], mask_width: usize, rect: RECT, color: Color, shadow: f32) {
-        if mask_width == 0 || mask.len() < self.width * self.height {
+        if self.blend <= 0. || mask_width == 0 || mask.len() < self.width * self.height {
             return;
         }
         let ink = channels(color);
@@ -954,13 +994,14 @@ impl Raster<'_> {
                 if coverage <= 0. && cast <= 0. {
                     continue;
                 }
-                if self.pixels[line + col as usize] == 0 {
+                let base = self.pixels[line + col as usize];
+                if base == 0 {
                     continue;
                 }
-                let mut d = load(self.pixels[line + col as usize]);
+                let mut d = load(base);
                 over(&mut d, [0., 0., 0.], cast);
                 over(&mut d, ink, coverage);
-                self.pixels[line + col as usize] = store(d);
+                self.pixels[line + col as usize] = blend_pixel(base, store(d), self.blend);
             }
         }
     }

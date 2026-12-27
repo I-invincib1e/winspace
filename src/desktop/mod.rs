@@ -28,8 +28,8 @@ use windows_sys::Win32::System::RemoteDesktop::{
 };
 use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetTickCount64};
 use windows_sys::Win32::System::Threading::{
-    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateMutexW, CreateWaitableTimerExW, INFINITE,
-    SetWaitableTimer, TIMER_ALL_ACCESS,
+    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CancelWaitableTimer, CreateMutexW,
+    CreateWaitableTimerExW, INFINITE, SetWaitableTimer, TIMER_ALL_ACCESS, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows_sys::Win32::UI::HiDpi::*;
@@ -43,8 +43,70 @@ use geometry::{Geometry, Hit};
 use panel::Panel;
 
 const DEADLINE: usize = 1;
-// A 10 ms one-shot allows scheduling jitter within a 60 Hz frame budget.
-const FRAME_DELAY_100NS: i64 = -100_000;
+const FALLBACK_REFRESH_HZ: u32 = 60;
+
+fn frame_period(refresh_hz: u32) -> Duration {
+    let hz = if (24..=1000).contains(&refresh_hz) {
+        refresh_hz
+    } else {
+        FALLBACK_REFRESH_HZ
+    };
+    Duration::from_nanos(1_000_000_000 / u64::from(hz))
+}
+
+fn display_refresh_hz() -> u32 {
+    let mut mode = DEVMODEW {
+        dmSize: size_of::<DEVMODEW>() as u16,
+        ..Default::default()
+    };
+    // SAFETY: A current-settings query writes into the sized DEVMODEW.
+    let ok = unsafe { EnumDisplaySettingsW(null(), ENUM_CURRENT_SETTINGS, &mut mode) };
+    if ok != 0 { mode.dmDisplayFrequency } else { 0 }
+}
+
+// Advance one absolute frame grid step beyond `now`, skipping any missed
+// slots so a slow frame never triggers a catch-up burst.
+fn next_grid_deadline(due: Instant, now: Instant, period: Duration) -> Instant {
+    if period.is_zero() || due > now {
+        return due;
+    }
+    let behind = now.saturating_duration_since(due).as_nanos();
+    let period_ns = period.as_nanos().max(1);
+    let steps = (behind / period_ns + 1).min(u128::from(u32::MAX)) as u32;
+    let advance = period.checked_mul(steps).unwrap_or(period);
+    due.checked_add(advance).unwrap_or(now + period)
+}
+
+fn wait_ticks(delay: Duration) -> i64 {
+    let ticks = delay
+        .as_nanos()
+        .saturating_add(99)
+        .div_euclid(100)
+        .clamp(1, i64::MAX as u128);
+    -(ticks as i64)
+}
+
+fn timeout_millis(delay: Duration) -> u32 {
+    delay
+        .as_nanos()
+        .saturating_add(999_999)
+        .div_euclid(1_000_000)
+        .clamp(1, u32::MAX as u128) as u32
+}
+
+fn motion_now() -> Duration {
+    MOTION_START.with(Instant::elapsed)
+}
+
+// Cancellation can leave an already-expired auto-reset timer signaled, which
+// would make the next wait return immediately. Consume that stale signal so a
+// fresh animation starts on a quiet timer.
+unsafe fn stop_timer(handle: HANDLE) {
+    unsafe {
+        CancelWaitableTimer(handle);
+        WaitForSingleObject(handle, 0);
+    }
+}
 
 struct Uptime;
 impl Clock for Uptime {
@@ -92,17 +154,36 @@ impl Window {
         }
     }
 
+    // The outgoing layer is visual only: it fades out while resizing and must
+    // never receive pointer input or own the accessible controls.
     fn displayed(&self) -> Option<&Panel> {
-        if self.geometry.outgoing() {
-            self.previous.as_ref()
-        } else {
-            self.ui.panel.as_ref()
-        }
+        self.ui.panel.as_ref()
     }
 
     fn hit(&self, point: POINT) -> Hit {
         self.displayed()
             .map_or(Hit::Disabled, |panel| self.geometry.hit(panel, point))
+    }
+
+    fn pointer(&mut self, point: POINT, down: bool) -> (Option<Hit>, bool) {
+        let hit = self.hit(point);
+        let action = match hit {
+            Hit::Control(action) => Some(action),
+            _ => None,
+        };
+        if down {
+            self.pressed = Some(hit);
+            let changed = self.hot != action;
+            self.hot = action;
+            (None, changed || action.is_some())
+        } else {
+            let pressed = self.pressed.take();
+            let click = pressed.filter(|pressed| *pressed == hit);
+            let changed = self.hot != action;
+            self.hot = action;
+            let repaint = changed || matches!(pressed, Some(Hit::Control(_)));
+            (click, repaint)
+        }
     }
 }
 
@@ -230,22 +311,50 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
         );
         let timer = (!raw.is_null()).then(|| OwnedHandle::from_raw_handle(raw));
         let mut armed = false;
+        let mut next_frame: Option<Instant> = None;
+        let mut period = frame_period(display_refresh_hz());
         let mut msg = MSG::default();
         loop {
             let moving = WINDOW.with_borrow(|w| w.ui.panel.is_some() && w.geometry.animating());
             if !moving {
-                armed = false;
-            } else if !armed && let Some(handle) = &timer {
-                armed = SetWaitableTimer(
-                    handle.as_raw_handle(),
-                    &FRAME_DELAY_100NS,
-                    0,
-                    None,
-                    null(),
-                    0,
-                ) != 0;
+                if armed {
+                    if let Some(handle) = &timer {
+                        stop_timer(handle.as_raw_handle());
+                    }
+                    armed = false;
+                }
+                next_frame = None;
+            } else {
+                let now = Instant::now();
+                let due = *next_frame.get_or_insert_with(|| {
+                    period = frame_period(display_refresh_hz());
+                    now + period
+                });
+                if due <= now {
+                    if armed {
+                        if let Some(handle) = &timer {
+                            stop_timer(handle.as_raw_handle());
+                        }
+                        armed = false;
+                    }
+                    frame(hwnd);
+                    next_frame = Some(next_grid_deadline(due, Instant::now(), period));
+                    continue;
+                }
+                if !armed && let Some(handle) = &timer {
+                    let delay = due.saturating_duration_since(Instant::now());
+                    let ticks = wait_ticks(delay);
+                    armed =
+                        SetWaitableTimer(handle.as_raw_handle(), &ticks, 0, None, null(), 0) != 0;
+                }
             }
-            let timeout = if moving && !armed { 10 } else { INFINITE };
+            let timeout = if moving && !armed {
+                next_frame.map_or(1, |due| {
+                    timeout_millis(due.saturating_duration_since(Instant::now()))
+                })
+            } else {
+                INFINITE
+            };
             let status = MsgWaitForMultipleObjectsEx(
                 u32::from(armed),
                 &raw,
@@ -256,10 +365,17 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
             if status == WAIT_FAILED {
                 return Err(io::Error::last_os_error());
             }
-            if (armed && status == WAIT_OBJECT_0) || status == WAIT_TIMEOUT {
+            if armed && status == WAIT_OBJECT_0 {
+                // The waitable timer consumed one grid deadline; the next
+                // iteration renders it at the actual current time.
                 armed = false;
-                frame(hwnd);
-            } else if PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                continue;
+            }
+            if status == WAIT_TIMEOUT {
+                // Fallback cadence when no high-resolution timer is available.
+                continue;
+            }
+            if PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
                 if msg.message == WM_QUIT {
                     return Ok(());
                 }
@@ -324,33 +440,42 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
         ui.refresh(&time);
         let changed = old != ui.panel || old_focus != ui.focus || old_skin != ui.appearance.skin;
         let duration = ui.appearance.skin.motion(window.reduced);
+        let motion = motion_now();
         match (&old, &ui.panel) {
             (_, None) => {
                 window.inside = false;
                 window.hot = None;
                 window.pressed = None;
                 window.previous = None;
+                let dpi = window.geometry.dpi();
+                window.geometry = Geometry::new(dpi, window.geometry.size);
                 ui.focus = None;
             }
             (_, Some(panel)) if old.is_none() || switched => {
                 window.geometry = Geometry::new(geometry::primary_dpi(), panel.size);
+                window.previous = None;
             }
             (Some(before), Some(after)) if before.size != after.size => {
                 window.hot = None;
-                window.previous = Some(before.clone());
-                window.geometry.animate_to(
-                    after.size,
-                    MOTION_START.with(Instant::elapsed),
-                    duration,
-                );
                 window.pressed = None;
+                let prior = window.previous.clone();
+                window.geometry.animate_to(after.size, motion, duration);
+                window.previous = if !window.geometry.animating() {
+                    None
+                } else if window.geometry.outgoing_size() == before.size {
+                    Some(before.clone())
+                } else {
+                    prior.or_else(|| Some(before.clone()))
+                };
             }
             _ => {}
         }
         if duration.is_zero()
             && let Some(panel) = &ui.panel
         {
-            window.geometry.animate_to(panel.size, now, Duration::ZERO);
+            window
+                .geometry
+                .animate_to(panel.size, motion, Duration::ZERO);
             window.previous = None;
         }
         let pin_change = (pinned != ui.model.pinned()).then_some(ui.model.pinned());
@@ -395,17 +520,18 @@ fn present_with(
 ) -> io::Result<()> {
     let mut probe = external_probe.or_else(|| profile::begin_present(reason));
     let t_borrow = probe.is_some().then(Instant::now);
-    let (geometry, panel, feedback, skin, tag) = WINDOW.with_borrow(|window| {
-        let focus = if window.geometry.outgoing() {
-            None
+    let (geometry, panel, outgoing, feedback, skin, tag) = WINDOW.with_borrow(|window| {
+        let outgoing = if window.geometry.animating() && window.geometry.outgoing_alpha() > 0. {
+            window.previous.clone()
         } else {
-            window.ui.focus
+            None
         };
         (
             window.geometry,
-            window.displayed().cloned(),
+            window.ui.panel.clone(),
+            outgoing,
             paint::Feedback {
-                focus,
+                focus: window.ui.focus,
                 hot: window.hot,
                 pressed: match window.pressed {
                     Some(Hit::Control(action)) => Some(action),
@@ -421,7 +547,15 @@ fn present_with(
         p.view_tag = tag;
     }
     if let Some(panel) = panel {
-        paint::draw(hwnd, geometry, &panel, feedback, &skin, probe.as_mut())?;
+        paint::draw(
+            hwnd,
+            geometry,
+            &panel,
+            outgoing.as_ref(),
+            feedback,
+            &skin,
+            probe.as_mut(),
+        )?;
         // Opt-in measurement of successful layered-window submissions. Never
         // record titles, artwork, input or text. No trace file in normal use.
         if let Some(start) = TRACE.get() {
@@ -476,8 +610,8 @@ fn frame(hwnd: HWND) {
     let start = profile::begin(profile::Reason::Frame);
     let t_adv = start.as_ref().map(|_| Instant::now());
     WINDOW.with_borrow_mut(|window| {
-        window.geometry.advance(MOTION_START.with(Instant::elapsed));
-        if !window.geometry.outgoing() {
+        window.geometry.advance(motion_now());
+        if !window.geometry.animating() {
             window.previous = None;
         }
     });
@@ -551,16 +685,8 @@ fn pointer_feedback(hwnd: HWND, point: Option<POINT>) {
 }
 
 fn click(hwnd: HWND, point: POINT, down: bool) {
-    let click = WINDOW.with_borrow_mut(|window| {
-        let hit = window.hit(point);
-        if down {
-            window.pressed = Some(hit);
-            None
-        } else {
-            window.pressed.take().filter(|pressed| *pressed == hit)
-        }
-    });
-    if WINDOW.with_borrow(|window| window.hot.is_some()) {
+    let (click, repaint) = WINDOW.with_borrow_mut(|window| window.pointer(point, down));
+    if repaint {
         redraw(hwnd);
     }
     match click {
