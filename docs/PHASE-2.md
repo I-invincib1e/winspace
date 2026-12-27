@@ -1,6 +1,6 @@
 # INV Island · Phase 2
 
-**25 December 2026 · Skydive pilot verified · Motion and performance work planned**
+**Phase 2 · Skydive verified · Motion implemented · Rendering optimization in progress**
 
 **Open Skydive** is available in the [opt-in Windows tray build](milestones/P2-skydive.md). Invi confirmed the live menu launches it directly. This is the only assistant integration in scope. Keep the compact island dedicated to playback and focus. Opening an external app always takes an explicit command.
 
@@ -25,14 +25,14 @@ flowchart TD
 |---|---|---|
 | P2.0 · Direct access | Feature-gated **Open Skydive** in the tray. Suppress duplicate launch requests and offer a retry after failure. | [Passed locally](milestones/P2-skydive.md). Retest on a clean machine and after ChatGPT updates. |
 | P2.1 · Profile | Use the same hardware, scale, power mode, release settings and workload for baseline and changes. Add opt-in timings around geometry, rasterization, text and submission. Count allocations and GDI handles. | [Baseline recorded](milestones/P2-1-profile.md) ([raw JSON](evidence/phase2/p2-1-baseline.json)). CPU, memory, allocations, GDI handles and frame intervals measured across idle, 30 open/close cycles, 100 expansions, timer ticks, track changes, rapid reversals and 100%/125%/150% DPI. |
-| P2.2 · Motion | Improve [geometry](../src/desktop/geometry.rs), [rendering](../src/desktop/paint.rs) and the [window loop](../src/desktop/mod.rs) together. Keep animation and input on the same timeline. | Compare slow-motion captures, state replays and pixel tests. Verify the interaction contract below at 100%, 125% and 150%. |
-| P2.3 · Optimize | Start with the largest measured cost. Try one change per comparison. Keep only repeatable improvements. | Repeat P2.1, report before/after values and check the budgets below. Keep the simpler implementation if results are within run-to-run variation. |
+| P2.2 · Motion | Retarget the [resize](../src/desktop/geometry.rs), crossfade [native layers](../src/desktop/paint.rs) and schedule [frame deadlines](../src/desktop/mod.rs) against display cadence. | [Native frame samples and submission timings](milestones/P2-2-motion.md) at 100%, 125% and 150%. Check perceived motion and displayed frames separately. |
+| P2.3 · Optimize | Start with the largest measured cost. Try one change per comparison. Keep only repeatable improvements. | [Backdrop comparison and full profile](milestones/P2-2-motion.md) recorded. Investigate occasional stalls during track changes and scaling. |
 | P2.4 · Quick controls | Choose one repeated need from the [daily log](milestones/M5-daily-review.md). Keep secondary actions in the tray or pinned detail. | Test the real workflow with both skins, keyboard, mouse, reduced motion and Flow Launcher. |
 | P2.5 · Release review | Run the original R1–R10 checks on the candidate, including local operation with no assistant installed. Keep launch actions separate from offline workloads. | Record build identity, before/after results, observed regressions, owner decision and rollback instructions. |
 
 ## Motion and rendering contract
 
-The current code uses a smoothstep resize, an opacity dip and a layout swap halfway through. It scales the active content to fit. At 125% the RC3 private-desktop trace measured **13.376 ms p95 between submissions**. Display timing and motion clarity still need separate checks.
+RC3 scales the active layout and swaps content halfway through an opacity dip. Its private-desktop trace measured **13.376 ms p95 between submissions** at 125%. Phase 2 keeps the shell's opacity constant and crossfades native-scale content. The P2.1 workload with music, focus and cover art is the reference for performance comparisons.
 
 - **Expand and collapse.** Keep the top centre anchored. Start with the skin’s 180 ms default and existing 250/400 ms hover delays. Experiment with a continuous size curve and a brief crossfade of the changing content. Preserve the chosen skin duration. Keep text and icons at native pixel scale where possible, clip to the visible shape and keep the countdown aligned.
 - **Reverse mid-transition.** Retarget from the currently displayed size, opacity and velocity. Test pointer reversals at 10%, 50% and 90%, track changes during resize and suppression during a press. Reject abrupt resets, overshoot past the work area and stale click targets.
