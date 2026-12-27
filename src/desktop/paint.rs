@@ -11,6 +11,7 @@ use windows_sys::core::w;
 
 use super::geometry::Geometry;
 use super::panel::{Action, Bounds, Button, Font, Panel};
+use super::profile;
 use crate::skin::{Color, Skin};
 use inv_island::{TimerAction, Transport};
 use raster::{Ambient, ControlKind, Raster};
@@ -243,15 +244,20 @@ pub fn draw(
     panel: &Panel,
     feedback: Feedback,
     skin: &Skin,
+    mut probe: Option<&mut profile::Probe>,
 ) -> io::Result<()> {
+    let t_pos = probe.is_some().then(std::time::Instant::now);
     let position = view.position(skin.offset_x)?;
+    if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_pos) {
+        p.geo_us += t0.elapsed().as_micros() as u64;
+    }
     let blend = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as u8,
         BlendFlags: 0,
         SourceConstantAlpha: view.alpha,
         AlphaFormat: AC_SRC_ALPHA as u8,
     };
-    render(view, panel, feedback, skin, |dc, size, _| {
+    render_profiled(view, panel, feedback, skin, probe, |dc, size, _| {
         // SAFETY: The DIB stays selected for the entire synchronous copy.
         let result = unsafe {
             UpdateLayeredWindow(
@@ -276,6 +282,7 @@ pub fn draw(
 
 // Offscreen tests and the live window use exactly the same pixel path: CPU
 // glass material, vector glyphs, then GDI text masks composited in colour.
+#[cfg_attr(not(test), allow(dead_code))]
 fn render(
     view: Geometry,
     panel: &Panel,
@@ -283,8 +290,31 @@ fn render(
     skin: &Skin,
     submit: impl FnOnce(HDC, SIZE, &[u32]) -> io::Result<()>,
 ) -> io::Result<()> {
+    render_profiled(view, panel, feedback, skin, None, submit)
+}
+
+fn render_profiled(
+    view: Geometry,
+    panel: &Panel,
+    feedback: Feedback,
+    skin: &Skin,
+    mut probe: Option<&mut profile::Probe>,
+    submit: impl FnOnce(HDC, SIZE, &[u32]) -> io::Result<()>,
+) -> io::Result<()> {
     let width = view.px(view.size.width);
     let height = view.px(view.size.height);
+    if let Some(p) = probe.as_deref_mut() {
+        p.width_px = width;
+        p.height_px = height;
+        p.dpi = view.dpi();
+        p.animating = u8::from(view.animating());
+        p.outgoing = u8::from(view.outgoing());
+        p.solid = u8::from(skin.solid_surface());
+        p.has_cover = u8::from(matches!(
+            panel.artwork,
+            Some(super::panel::Artwork::Cover(_))
+        ));
+    }
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -301,6 +331,7 @@ fn render(
     // selected until their bitmaps are deleted. All GDI text is flushed to the
     // mask before its coverage is read; submitted pixels are owned by the DIB.
     unsafe {
+        let t_surf = probe.is_some().then(std::time::Instant::now);
         let dc = CreateCompatibleDC(null_mut());
         if dc.is_null() {
             return Err(io::Error::last_os_error());
@@ -340,14 +371,39 @@ fn render(
         }
         let old_mask = SelectObject(mask_dc, mask_bitmap);
         PatBlt(mask_dc, 0, 0, width, height, BLACKNESS);
+        if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_surf) {
+            p.surf_us += t0.elapsed().as_micros() as u64;
+        }
+        let t_fit = probe.is_some().then(std::time::Instant::now);
         let (content, origin) = view.fit(panel);
+        if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_fit) {
+            p.geo_us += t0.elapsed().as_micros() as u64;
+        }
+        let t_text = probe.is_some().then(std::time::Instant::now);
+        let a_text = probe.is_some().then(profile::AllocSnap::now);
         SetBkMode(mask_dc, TRANSPARENT as i32);
         SetViewportOrgEx(mask_dc, origin.x, origin.y, null_mut());
         draw_text_mask(mask_dc, content, panel);
         SetViewportOrgEx(mask_dc, 0, 0, null_mut());
         GdiFlush();
+        if let (Some(p), Some(t0), Some(a0)) = (probe.as_deref_mut(), t_text, a_text) {
+            p.text_us = t0.elapsed().as_micros() as u64;
+            let a1 = profile::AllocSnap::now();
+            #[cfg(feature = "profile")]
+            {
+                let d = a1.delta(a0);
+                p.text_alloc = d.allocs + d.reallocs;
+            }
+            #[cfg(not(feature = "profile"))]
+            let _ = a0;
+            #[cfg(not(feature = "profile"))]
+            let _ = a1;
+            p.gdi_mid = profile::gdi_objects();
+        }
 
         let count = width as usize * height as usize;
+        let t_raster = probe.is_some().then(std::time::Instant::now);
+        let a_raster = probe.is_some().then(profile::AllocSnap::now);
         let pixels = std::slice::from_raw_parts_mut(bits.cast::<u32>(), count);
         pixels.fill(0);
         {
@@ -362,8 +418,17 @@ fn render(
             };
             let radius = (height as f32 * 0.5).min(view.px(skin.radius) as f32);
             let ambient = Ambient::new(panel.artwork.as_ref(), skin);
+            let t_bd = probe.is_some().then(std::time::Instant::now);
             canvas.backdrop(radius, ambient);
+            if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_bd) {
+                p.backdrop_us = t0.elapsed().as_micros() as u64;
+            }
+            let t_sh = probe.is_some().then(std::time::Instant::now);
             shapes(&mut canvas, content, panel, feedback);
+            if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_sh) {
+                p.shapes_us = t0.elapsed().as_micros() as u64;
+            }
+            let t_ink = probe.is_some().then(std::time::Instant::now);
             for label in &panel.labels {
                 if matches!(label.font, Font::Symbol(_)) {
                     continue;
@@ -394,8 +459,25 @@ fn render(
                     );
                 }
             }
+            if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_ink) {
+                p.ink_us = t0.elapsed().as_micros() as u64;
+            }
+        }
+        if let (Some(p), Some(t0), Some(a0)) = (probe.as_deref_mut(), t_raster, a_raster) {
+            p.raster_us = t0.elapsed().as_micros() as u64;
+            let a1 = profile::AllocSnap::now();
+            #[cfg(feature = "profile")]
+            {
+                let d = a1.delta(a0);
+                p.raster_alloc = d.allocs + d.reallocs;
+            }
+            #[cfg(not(feature = "profile"))]
+            let _ = a0;
+            #[cfg(not(feature = "profile"))]
+            let _ = a1;
         }
         let output = std::slice::from_raw_parts(bits.cast::<u32>(), count);
+        let t_sub = probe.is_some().then(std::time::Instant::now);
         let result = submit(
             dc,
             SIZE {
@@ -404,12 +486,19 @@ fn render(
             },
             output,
         );
+        if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_sub) {
+            p.submit_us = t0.elapsed().as_micros() as u64;
+        }
+        let t_drop = probe.is_some().then(std::time::Instant::now);
         SelectObject(mask_dc, old_mask);
         DeleteObject(mask_bitmap);
         DeleteDC(mask_dc);
         SelectObject(dc, old);
         DeleteObject(bitmap);
         DeleteDC(dc);
+        if let (Some(p), Some(t0)) = (probe, t_drop) {
+            p.surf_us += t0.elapsed().as_micros() as u64;
+        }
         result
     }
 }

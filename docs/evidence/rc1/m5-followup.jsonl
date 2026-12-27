@@ -1,0 +1,32 @@
+{"event": "run", "s": 0.008, "started": "2026-12-25T01:18:37+0530", "sha256": "f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f", "smoke": true, "administrator": false}
+{"event": "duplicate", "s": 1.429, "second_exit": 0, "first_alive": true, "second_window": false, "tray": true, "dpi": 120.0}
+{"event": "browser", "s": 6.882, "playing": true, "selected": false}
+{"event": "fullscreen", "s": 7.442, "hidden": true, "hit_chrome": true, "restored": true}
+{"event": "desktop selected", "s": 8.352, "success": true}
+{"event": "browser to desktop", "s": 8.358, "elapsed_ms": 308.9, "selected": "selected Desktop A", "shown": "Desktop A"}
+{"event": "desktop pause", "s": 10.484, "elapsed_ms": 1520.3, "browser": false, "selected": "selected other", "shown": ""}
+{"event": "desktop play", "s": 12.49, "elapsed_ms": 2000.1, "desktop": false, "selected": "selected other", "shown": ""}
+{"event": "metadata", "s": 19.733, "blank": false, "placeholder_center": "#040300", "cover_center": "#040300"}
+{"event": "hover", "s": 19.733, "expanded": true, "active": true, "visible": true, "hit": true, "rect": [727, 10, 1192, 190]}
+{"event": "buttons", "s": 19.739, "available": {"Previous track": false, "Pause media": true, "Next track": false, "Start 25 minute focus timer": true}, "active": true}
+{"event": "control skipped", "s": 19.745, "label": "pause", "reason": "test player is not selected"}
+{"event": "pause", "s": 20.047, "paused": false, "selected": "selected other"}
+{"event": "continue typing", "s": 20.501, "text_matches": true, "caret": [14, 14], "active": true, "playing": true}
+{"event": "monochrome", "s": 22.089, "background": "#000000", "compact": [270, 45], "expanded": true, "transition_ms": 24.9}
+{"event": "obsidian", "s": 23.008, "background": "#090A0C"}
+{"event": "keyboard", "s": 27.378, "visited": [], "start": false, "pause": false, "paused_times": ["", ""], "resume": false, "resumed_time": "", "cancel": false, "after": {"Pause media": true}, "restored": false}
+{"event": "shortcut skipped", "s": 27.378}
+{"event": "skin", "s": 27.959, "invalid": false, "elapsed_ms": 149.8, "requested_dip": 46, "actual_px": 58.0, "background": "#182135"}
+{"event": "skin", "s": 28.465, "invalid": true, "elapsed_ms": 500.9, "requested_dip": -80, "actual_px": 58.0, "background": "#182135"}
+{"event": "recovery", "s": 28.507, "tray_key": true}
+{"event": "bad syntax", "s": 29.101, "tray_line": true, "background": "#182135"}
+{"event": "start", "s": 30.199, "track": "Desktop A", "time": "25:00", "playing": true, "position_ms": 20123, "editor_foreground": false, "caret": 14, "endpoints": 0, "elapsed": 0.008}
+{"event": "skin", "s": 32.702, "invalid": false, "elapsed_ms": 167.6, "requested_dip": -244, "actual_px": -305.0, "background": "#182135"}
+{"event": "tabs", "s": 32.993, "corner": [492, 12], "outside": [165, 18], "active_second": false, "centre_before": true, "centred_hit": true, "window": [-9, -9, 1929, 1089], "hit_chrome": true, "corner_is_island": false, "corner_is_browser_process": true, "chrome_foreground": true, "corner_clicked": true, "changed": true, "outside_clicked": true, "returned": true}
+{"event": "return from tabs", "s": 33.992, "track": "Desktop A", "time": "24:57", "playing": true, "position_ms": 741, "editor_foreground": false, "caret": 14, "endpoints": 0}
+{"event": "pointer", "s": 34.538, "action": "next", "sent": true, "active_before": false, "active_after": false, "unchanged": true}
+{"event": "track change", "s": 35.055, "switched": true, "selected": "selected Desktop B", "art_before": "#2068FB", "art_after": "#090A0C", "buttons": {"Previous track": true, "Pause media": true, "Next track": true, "Pause focus timer": true, "Cancel focus timer": true}}
+{"event": "after track change", "s": 35.38, "track": "Desktop B", "time": "24:55", "playing": true, "position_ms": 906, "editor_foreground": false, "caret": 14, "endpoints": 0}
+{"event": "editor read", "s": 35.387, "length": 9018, "exact_text": true}
+{"event": "session closed", "s": 38.105, "shown": "", "time": "24:53", "size": [180, 45]}
+{"event": "exit", "s": 38.7, "tray_exit": true, "status": 0, "window": false, "tray": false, "app_files": ["skins\\Monochrome\\skin.toml", "skins\\Obsidian\\skin.toml", "skins\\active.txt"], "finished": "2026-12-25T01:19:16+0530"}

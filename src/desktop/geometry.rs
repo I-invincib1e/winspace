@@ -95,6 +95,10 @@ impl Geometry {
         self.dpi as f32 / 96.
     }
 
+    pub fn dpi(self) -> i32 {
+        self.dpi
+    }
+
     pub fn rect(self, Bounds(x, y, width, height): Bounds) -> RECT {
         RECT {
             left: self.px(x),

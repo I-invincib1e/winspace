@@ -1,0 +1,2 @@
+{"event": "end", "s": 0.622, "local": "2026-12-25T10:16:42+0530", "rc2_running": true}
+{"event": "stopped", "s": 0.622, "reason": "Expected the idle clock or compact player"}

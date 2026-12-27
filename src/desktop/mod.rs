@@ -5,6 +5,7 @@ mod input;
 mod media;
 mod paint;
 mod panel;
+mod profile;
 mod skins;
 #[cfg(feature = "skydive")]
 mod skydive;
@@ -129,6 +130,7 @@ fn single_instance() -> io::Result<Option<OwnedHandle>> {
 }
 
 pub fn run() -> io::Result<()> {
+    profile::init();
     if std::env::args_os().any(|arg| arg == "--trace-frames") {
         TRACE.set(Some(Instant::now()));
     }
@@ -198,11 +200,14 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
         eprintln!("Private desktop without Explorer tray: {error}");
     }
     let tracker = input::ForegroundTracker::start(hwnd)?;
-    let adapter = media::Adapter::start(hwnd)?;
+    let adapter = (!profile::stdin_mode())
+        .then(|| media::Adapter::start(hwnd))
+        .transpose()?;
     let loader = skins::Loader::start(hwnd);
+    profile::start_stdin(hwnd);
     WINDOW.with_borrow_mut(|window| {
         window.tracker = Some(tracker);
-        window.adapter = Some(adapter);
+        window.adapter = adapter;
         match loader {
             Ok(loader) => window.loader = Some(loader),
             Err(error) => window.ui.appearance.error = Some(error.to_string()),
@@ -279,6 +284,7 @@ fn schedule(hwnd: HWND, deadline: Option<Duration>) {
 }
 
 fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
+    let t_upd = profile::begin(profile::Reason::Update);
     // A leave can still be queued when a timer, media or visibility message
     // advances the model. Confirm the live hit before committing a resize.
     let correction = if WINDOW.with_borrow(|w| w.ui.model.hover_pending()) {
@@ -366,19 +372,30 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
     }
     unsafe {
         if !visible {
+            profile::clear_pending();
             TREE.with(|tree| tree.clear());
             ShowWindow(hwnd, SW_HIDE);
         } else if !was_visible {
-            redraw(hwnd);
+            profile::stage_update(t_upd);
+            redraw_with(hwnd, profile::Reason::Update, None);
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         } else if changed {
-            redraw(hwnd);
+            profile::stage_update(t_upd);
+            redraw_with(hwnd, profile::Reason::Update, None);
+        } else {
+            profile::clear_pending();
         }
     }
 }
 
-fn present(hwnd: HWND) -> io::Result<()> {
-    let (geometry, panel, feedback, skin) = WINDOW.with_borrow(|window| {
+fn present_with(
+    hwnd: HWND,
+    reason: profile::Reason,
+    external_probe: Option<profile::Probe>,
+) -> io::Result<()> {
+    let mut probe = external_probe.or_else(|| profile::begin_present(reason));
+    let t_borrow = probe.is_some().then(Instant::now);
+    let (geometry, panel, feedback, skin, tag) = WINDOW.with_borrow(|window| {
         let focus = if window.geometry.outgoing() {
             None
         } else {
@@ -396,10 +413,15 @@ fn present(hwnd: HWND) -> io::Result<()> {
                 },
             },
             window.ui.appearance.skin.clone(),
+            profile::view_tag(window.ui.model.view()),
         )
     });
+    if let (Some(p), Some(t0)) = (probe.as_mut(), t_borrow) {
+        p.geo_us += t0.elapsed().as_micros() as u64;
+        p.view_tag = tag;
+    }
     if let Some(panel) = panel {
-        paint::draw(hwnd, geometry, &panel, feedback, &skin)?;
+        paint::draw(hwnd, geometry, &panel, feedback, &skin, probe.as_mut())?;
         // Opt-in measurement of successful layered-window submissions. Never
         // record titles, artwork, input or text. No trace file in normal use.
         if let Some(start) = TRACE.get() {
@@ -412,14 +434,34 @@ fn present(hwnd: HWND) -> io::Result<()> {
                 u8::from(geometry.animating())
             );
         }
+        let t_uia = probe.is_some().then(Instant::now);
+        let a_uia = probe.is_some().then(profile::AllocSnap::now);
         let generation = WINDOW.with_borrow(|w| w.ui.key.generation);
         TREE.with(|tree| tree.publish(hwnd, geometry, &panel, feedback.focus, generation));
+        if let (Some(p), Some(t0), Some(a0)) = (probe.as_mut(), t_uia, a_uia) {
+            p.uia_us = t0.elapsed().as_micros() as u64;
+            let a1 = profile::AllocSnap::now();
+            #[cfg(feature = "profile")]
+            {
+                let d = a1.delta(a0);
+                p.uia_alloc = d.allocs + d.reallocs;
+            }
+            #[cfg(not(feature = "profile"))]
+            let _ = (a0, a1);
+        }
+        if let Some(p) = probe {
+            profile::finish(p);
+        }
     }
     Ok(())
 }
 
 fn redraw(hwnd: HWND) {
-    if present(hwnd).is_err() {
+    redraw_with(hwnd, profile::Reason::Hover, None);
+}
+
+fn redraw_with(hwnd: HWND, reason: profile::Reason, probe: Option<profile::Probe>) {
+    if present_with(hwnd, reason, probe).is_err() {
         unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) };
     }
 }
@@ -431,13 +473,17 @@ fn dispatch(hwnd: HWND, event: Event) {
 }
 
 fn frame(hwnd: HWND) {
+    let start = profile::begin(profile::Reason::Frame);
+    let t_adv = start.as_ref().map(|_| Instant::now());
     WINDOW.with_borrow_mut(|window| {
         window.geometry.advance(MOTION_START.with(Instant::elapsed));
         if !window.geometry.outgoing() {
             window.previous = None;
         }
     });
-    redraw(hwnd);
+    let advance_us = t_adv.map_or(0, |t0| t0.elapsed().as_micros() as u64);
+    let probe = profile::begin_frame(advance_us, start);
+    redraw_with(hwnd, profile::Reason::Frame, probe);
 }
 
 fn sample_pointer(hwnd: HWND, leave_message: bool) -> Option<Pointer> {
@@ -621,7 +667,7 @@ fn menu(hwnd: HWND, point: POINT) {
 fn rescale(hwnd: HWND, dpi: i32) {
     WINDOW.with_borrow_mut(|w| w.geometry.rescale(dpi));
     dispatch(hwnd, Event::FullScreen(input::full_screen(hwnd)));
-    redraw(hwnd);
+    redraw_with(hwnd, profile::Reason::Rescale, None);
 }
 
 fn lifecycle(hwnd: HWND, change: SystemChange) {
@@ -647,6 +693,39 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             skydive::FINISHED => {
                 skydive::finish(wp != 0);
                 return 0;
+            }
+            #[cfg(feature = "profile")]
+            profile::COMMAND => {
+                for cmd in profile::take_commands() {
+                    use profile::StdinCommand::*;
+                    match cmd {
+                        Track {
+                            id,
+                            cover,
+                            playing,
+                            artist,
+                        } => update(hwnd, |ui| {
+                            profile::apply_synthetic_track(ui, &Uptime, id, cover, playing, artist)
+                        }),
+                        ClearMedia => {
+                            update(hwnd, |ui| profile::clear_synthetic_media(ui, &Uptime))
+                        }
+                        Timer(action) => dispatch(hwnd, Event::Timer(action)),
+                        Tick => dispatch(hwnd, Event::Tick),
+                        Pointer(p) => dispatch(hwnd, Event::Pointer(p)),
+                        Skin(preset) => {
+                            if let Ok(parsed) = crate::skin::Skin::parse(preset.source()) {
+                                update(hwnd, |ui| {
+                                    ui.appearance.preset = preset;
+                                    ui.appearance.skin = parsed;
+                                    ui.appearance.error = None;
+                                });
+                            }
+                        }
+                        Dpi(dpi) => rescale(hwnd, dpi.clamp(48, 768)),
+                        Quit => profile::close_window(hwnd),
+                    }
+                }
             }
             WM_GETOBJECT if lp as i32 == accessibility::ROOT => {
                 return TREE.with(|tree| tree.respond(hwnd, wp, lp));

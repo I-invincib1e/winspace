@@ -1,0 +1,30 @@
+{"event": "run", "s": 0.006, "started": "2026-12-26T12:12:39+0530", "sha256": "14c78b0599955f471f9dba79fbf0c10f8a2fd805797ea71d3cc850bfe5a876f0", "smoke": true, "administrator": false}
+{"event": "duplicate", "s": 0.755, "second_exit": 0, "first_alive": true, "second_window": false, "tray": true, "dpi": 120.0}
+{"event": "browser", "s": 3.813, "playing": true, "selected": true}
+{"event": "fullscreen", "s": 4.374, "hidden": true, "hit_chrome": true, "restored": true}
+{"event": "desktop selected", "s": 5.407, "success": true}
+{"event": "browser to desktop", "s": 5.415, "elapsed_ms": 432.5, "selected": "selected Desktop A", "shown": "Desktop A"}
+{"event": "desktop pause", "s": 7.539, "elapsed_ms": 1519.4, "browser": false, "selected": "selected other", "shown": ""}
+{"event": "desktop play", "s": 9.549, "elapsed_ms": 2005.5, "desktop": false, "selected": "selected other", "shown": ""}
+{"event": "metadata", "s": 16.748, "blank": false, "placeholder_center": "#436157", "cover_center": "#436157"}
+{"event": "hover", "s": 17.196, "expanded": true, "active": true, "visible": true, "hit": true, "rect": [727, 10, 1192, 190]}
+{"event": "buttons", "s": 17.202, "available": {"Previous track": false, "Pause media": true, "Next track": false, "Start 25 minute focus timer": true}, "active": true}
+{"event": "control skipped", "s": 17.206, "label": "pause", "reason": "test player is not selected"}
+{"event": "pause", "s": 17.51, "paused": false, "selected": "selected other"}
+{"event": "continue typing", "s": 17.964, "text_matches": true, "caret": [14, 14], "active": true, "playing": true}
+{"event": "monochrome", "s": 19.559, "background": "#000000", "compact": [270, 45], "expanded": true, "transition_ms": 23.3}
+{"event": "obsidian", "s": 20.48, "background": "#1B1D1E"}
+{"event": "keyboard", "s": 25.758, "visited": ["Pause media", "Start 25 minute focus timer", "Pause focus timer", "Resume focus timer", "Pause focus timer", "Cancel focus timer"], "start": true, "pause": true, "paused_times": ["24:59", "24:59"], "resume": true, "resumed_time": "24:58", "cancel": true, "after": {"Previous track": false, "Pause media": true, "Next track": false, "Start 25 minute focus timer": true}, "restored": true}
+{"event": "launcher", "s": 26.943, "flow": true, "restored": true}
+{"event": "skin", "s": 28.894, "invalid": false, "elapsed_ms": 1302.4, "requested_dip": 46, "actual_px": 58.0, "background": "#273041"}
+{"event": "skin", "s": 29.398, "invalid": true, "elapsed_ms": 500.8, "requested_dip": -80, "actual_px": 58.0, "background": "#273041"}
+{"event": "recovery", "s": 29.446, "tray_key": true}
+{"event": "bad syntax", "s": 30.048, "tray_line": true, "background": "#273041"}
+{"event": "start", "s": 31.043, "track": "", "time": "25:00", "playing": true, "position_ms": 668, "editor_foreground": true, "caret": 14, "endpoints": 0, "elapsed": 0.008}
+{"event": "skin", "s": 34.676, "invalid": false, "elapsed_ms": 1301.8, "requested_dip": -244, "actual_px": -305.0, "background": "#262F40"}
+{"event": "tabs", "s": 34.973, "corner": [492, 12], "outside": [165, 18], "active_second": false, "centre_before": true, "centred_hit": true, "window": [-9, -9, 1929, 1089], "hit_chrome": true, "corner_is_island": false, "corner_is_browser_process": true, "chrome_foreground": true, "corner_clicked": true, "changed": true, "outside_clicked": true, "returned": true}
+{"event": "return from tabs", "s": 39.775, "track": "", "time": "24:52", "playing": true, "position_ms": 9401, "editor_foreground": true, "caret": 14, "endpoints": 0}
+{"event": "next unavailable", "s": 40.101}
+{"event": "editor read", "s": 40.431, "length": 9370, "exact_text": true}
+{"event": "session closed", "s": 42.659, "shown": "", "time": "24:49", "size": [330, 45]}
+{"event": "exit", "s": 43.248, "tray_exit": true, "status": 0, "window": false, "tray": false, "app_files": ["skins\\Monochrome\\skin.toml", "skins\\Obsidian\\skin.toml", "skins\\active.txt"], "finished": "2026-12-26T12:13:22+0530"}

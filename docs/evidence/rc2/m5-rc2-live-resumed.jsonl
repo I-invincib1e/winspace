@@ -1,0 +1,34 @@
+{"event": "watch", "s": 0.002, "local": "2026-12-25T10:06:57+0530", "scale": 1.25, "sha256": "4220aebaa92c702ca6e2ab1bc4e5404c17a8c9151eb6fd061d2f0464db83eb51"}
+{"event": "start", "s": 0.472, "time": "04:33", "local": "2026-12-25T10:06:57+0530"}
+{"event": "sample", "s": 0.472, "time": "04:33", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 10.7, "time": "04:23", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 20.929, "time": "04:13", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 31.141, "time": "04:03", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 41.346, "time": "03:52", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 51.546, "time": "03:42", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 61.772, "time": "03:32", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 71.975, "time": "03:22", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 82.183, "time": "03:12", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 92.387, "time": "03:01", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 102.59, "time": "02:51", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 112.795, "time": "02:41", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 122.997, "time": "02:31", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 133.199, "time": "02:21", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 143.41, "time": "02:10", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 153.618, "time": "02:00", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 163.84, "time": "01:50", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 174.049, "time": "01:40", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 184.258, "time": "01:30", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 194.46, "time": "01:19", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 204.672, "time": "01:09", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 214.899, "time": "00:59", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 225.119, "time": "00:49", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 235.345, "time": "00:38", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 245.561, "time": "00:28", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 255.79, "time": "00:18", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 265.996, "time": "00:08", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": false, "start5": false, "next": false, "visible": true}
+{"event": "alert", "s": 273.658, "elapsed": 273.186, "foreground": "browser"}
+{"event": "sample", "s": 273.658, "time": "", "foreground": "browser", "media": "unavailable", "expanded": false, "complete": true, "start5": false, "next": false, "visible": true}
+{"event": "sample", "s": 279.629, "time": "", "foreground": "browser", "media": "unavailable", "expanded": true, "complete": false, "start5": true, "next": false, "visible": true}
+{"event": "returned", "s": 279.63, "media": "unavailable", "foreground": "browser"}
+{"event": "end", "s": 279.63, "foreground_samples": {"browser": 964}, "alive": true, "local": "2026-12-25T10:11:37+0530"}

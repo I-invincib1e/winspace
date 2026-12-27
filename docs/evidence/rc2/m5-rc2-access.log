@@ -1,0 +1,17 @@
+private desktop verified True
+sha256 4220aebaa92c702ca6e2ab1bc4e5404c17a8c9151eb6fd061d2f0464db83eb51
+Private desktop without Explorer tray: Unable to add the INV Island tray icon
+Invalid role, name, bounds or availability while waiting for Pause focus timer
+At C:\Rex\Invland\tools\check-m4-uia.ps1:85 char:21
++ ...             throw "Invalid role, name, bounds or availability while w ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Invalid role, n...use focus timer:String) [], RuntimeException
+    + FullyQualifiedErrorId : Invalid role, name, bounds or availability while waiting for Pause focus timer
+ 
+
+Traceback (most recent call last):
+  File "C:\Rex\Invland\tools\private-m5.py", line 421, in <module>
+    access(Path(exe).resolve(strict=True), sys.argv[5])
+  File "C:\Rex\Invland\tools\private-m5.py", line 197, in access
+    raise RuntimeError("UI Automation check failed")
+RuntimeError: UI Automation check failed

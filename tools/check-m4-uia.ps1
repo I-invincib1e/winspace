@@ -141,10 +141,14 @@ try {
     }
     Write-Host 'UI Automation checks passed'
 } finally {
-    if (Test-IslandWindow) { [void][IslandProbe]::PostMessageW($window, 16, 0, 0) }
-    if (!$app.WaitForExit(3000)) {
-        $app.Kill()
-        throw 'Test island did not exit normally'
+    try {
+        if (Test-IslandWindow) { [void][IslandProbe]::PostMessageW($window, 16, 0, 0) }
+        if (!$app.WaitForExit(3000)) {
+            $app.Kill()
+            throw 'Test island did not exit normally'
+        }
+        if ($app.ExitCode -ne 0) { throw "Unexpected exit code $($app.ExitCode)" }
+    } finally {
+        Remove-Item -LiteralPath $local -Recurse -Force -ErrorAction SilentlyContinue
     }
-    if ($app.ExitCode -ne 0) { throw "Unexpected exit code $($app.ExitCode)" }
 }

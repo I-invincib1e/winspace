@@ -1,0 +1,34 @@
+{"event": "ready", "s": 0.028, "build": "rc3", "sha256": "14c78b0599955f471f9dba79fbf0c10f8a2fd805797ea71d3cc850bfe5a876f0", "scale": 1.25, "local": "2026-12-25T15:43:57+0530", "visible": true}
+{"event": "editor", "s": 1.195, "size": [120, 35], "time": "", "buttons": [], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "short hover", "s": 1.809, "ms": 85.5, "expanded": false, "active": true, "focused": true, "foreground": true}
+{"event": "expanded", "s": 2.427, "size": [465, 95], "time": "", "buttons": ["Start 5 minute focus timer"], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "started", "s": 2.461, "size": [465, 95], "time": "05:00", "buttons": ["Pause focus timer", "Cancel focus timer"], "caret": [0, 0], "active": true, "focused": true, "foreground": true}
+{"event": "sustained hover", "s": 2.888, "expand_ms": 447.5, "collapse_ms": 427.0, "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 2.959, "size": [358, 76], "time": "05:00", "buttons": ["Pause focus timer", "Cancel focus timer"], "caret": [30, 30], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 17.47, "size": [180, 45], "time": "04:45", "buttons": [], "caret": [506, 506], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 32.471, "size": [180, 45], "time": "04:30", "buttons": [], "caret": [983, 983], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 47.47, "size": [180, 45], "time": "04:15", "buttons": [], "caret": [1451, 1451], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 62.474, "size": [180, 45], "time": "04:00", "buttons": [], "caret": [1919, 1919], "active": true, "focused": true, "foreground": true}
+{"event": "short hover", "s": 63.087, "ms": 85.5, "expanded": false, "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 77.466, "size": [180, 45], "time": "03:45", "buttons": [], "caret": [2388, 2388], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 92.471, "size": [180, 45], "time": "03:30", "buttons": [], "caret": [2861, 2861], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 107.47, "size": [180, 45], "time": "03:15", "buttons": [], "caret": [3325, 3325], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 122.491, "size": [180, 45], "time": "03:00", "buttons": [], "caret": [3792, 3792], "active": true, "focused": true, "foreground": true}
+{"event": "expanded", "s": 123.123, "size": [465, 95], "time": "03:00", "buttons": ["Pause focus timer", "Cancel focus timer"], "caret": [3792, 3792], "active": true, "focused": true, "foreground": true}
+{"event": "sustained hover", "s": 123.549, "expand_ms": 466.9, "collapse_ms": 426.0, "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 137.471, "size": [180, 45], "time": "02:45", "buttons": [], "caret": [4264, 4264], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 152.472, "size": [180, 45], "time": "02:30", "buttons": [], "caret": [4730, 4730], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 167.47, "size": [180, 45], "time": "02:15", "buttons": [], "caret": [5194, 5194], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 182.477, "size": [180, 45], "time": "02:00", "buttons": [], "caret": [5659, 5659], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 197.468, "size": [180, 45], "time": "01:45", "buttons": [], "caret": [6124, 6124], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 212.473, "size": [180, 45], "time": "01:30", "buttons": [], "caret": [6594, 6594], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 227.471, "size": [180, 45], "time": "01:15", "buttons": [], "caret": [7057, 7057], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 242.481, "size": [180, 45], "time": "01:00", "buttons": [], "caret": [7523, 7523], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 257.475, "size": [180, 45], "time": "00:45", "buttons": [], "caret": [7987, 7987], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 272.47, "size": [180, 45], "time": "00:30", "buttons": [], "caret": [8452, 8452], "active": true, "focused": true, "foreground": true}
+{"event": "sample", "s": 287.473, "size": [180, 45], "time": "00:15", "buttons": [], "caret": [8918, 8918], "active": true, "focused": true, "foreground": true}
+{"event": "code", "s": 301.479, "chars": 9356, "exact": true, "parsed": true, "foreground_edits": 300, "matching_carets": 300, "losses": [], "active": true, "focused": true, "foreground": true}
+{"event": "completion", "s": 302.558, "elapsed": 300.13, "active": true, "focused": true, "foreground": true}
+{"event": "done", "s": 303.365, "size": [120, 35], "time": "", "buttons": [], "caret": [9356, 9356], "active": true, "focused": true, "foreground": true}
+{"event": "verified", "s": 303.382, "post_done": true, "short_hover": [true, true], "losses": [], "local": "2026-12-25T15:49:00+0530", "active": true, "focused": true, "foreground": true}
+{"event": "end", "s": 303.593, "build": "rc3", "sha256": "14c78b0599955f471f9dba79fbf0c10f8a2fd805797ea71d3cc850bfe5a876f0", "local": "2026-12-25T15:49:01+0530", "island_running": true}

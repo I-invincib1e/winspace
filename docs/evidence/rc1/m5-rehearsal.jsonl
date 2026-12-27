@@ -1,0 +1,32 @@
+{"event": "run", "s": 0.006, "started": "2026-12-25T00:43:14+0530", "sha256": "f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f", "smoke": true, "administrator": false}
+{"event": "duplicate", "s": 0.697, "second_exit": 0, "first_alive": true, "second_window": false, "tray": true, "dpi": 120.0}
+{"event": "browser", "s": 3.021, "playing": true, "selected": true}
+{"event": "fullscreen", "s": 3.59, "hidden": true, "hit_chrome": true, "restored": true}
+{"event": "desktop selected", "s": 4.551, "success": true}
+{"event": "browser to desktop", "s": 4.558, "elapsed_ms": 360.9, "selected": "selected Desktop A", "shown": "Desktop A"}
+{"event": "desktop pause", "s": 6.685, "elapsed_ms": 1522.0, "browser": false, "selected": "selected Desktop A", "shown": "Desktop A"}
+{"event": "desktop play", "s": 6.696, "elapsed_ms": 5.2, "desktop": true, "selected": "selected Desktop A", "shown": "Desktop A"}
+{"event": "metadata", "s": 8.101, "blank": true, "placeholder_center": "#090A0C", "cover_center": "#2068FB"}
+{"event": "hover", "s": 9.119, "expanded": false, "active": true, "visible": true, "hit": true, "rect": [825, 10, 1095, 55]}
+{"event": "buttons", "s": 9.445, "available": {"Previous track": false, "Pause media": true, "Next track": true, "Start 25 minute focus timer": true}, "active": true}
+{"event": "pointer", "s": 9.666, "action": "pause", "sent": true, "active_before": true, "active_after": true, "unchanged": true}
+{"event": "pause", "s": 9.968, "paused": true, "selected": "selected Desktop A"}
+{"event": "pointer", "s": 10.193, "action": "play", "sent": true, "active_before": true, "active_after": true, "unchanged": true}
+{"event": "continue typing", "s": 10.646, "text_matches": true, "caret": [14, 14], "active": true, "playing": true}
+{"event": "monochrome", "s": 12.249, "background": null, "compact": [270, 45], "expanded": true, "transition_ms": 20.5}
+{"event": "obsidian", "s": 13.161, "background": null}
+{"event": "keyboard media", "s": 14.594, "focused": "Pause media", "outline": ["#090A0C", "#F6F7FA", "#F6F7FA", "#090A0C", "#9BE5C9"], "next": true, "previous": true}
+{"event": "keyboard", "s": 19.582, "visited": ["Pause media", "Next track", "Next track", "Start 25 minute focus timer", "Previous track", "Pause media", "Next track", "Start 25 minute focus timer", "Pause focus timer", "Resume focus timer", "Pause focus timer", "Cancel focus timer"], "start": true, "pause": true, "paused_times": ["24:59", "24:59"], "resume": true, "resumed_time": "24:58", "cancel": true, "after": {"Previous track": false, "Pause media": true, "Next track": true, "Start 25 minute focus timer": true}, "restored": true}
+{"event": "launcher", "s": 20.722, "flow": true, "restored": true}
+{"event": "skin", "s": 21.542, "invalid": false, "elapsed_ms": 173.2, "requested_dip": 46, "actual_px": 58.0, "background": "#182135"}
+{"event": "skin", "s": 22.047, "invalid": true, "elapsed_ms": 500.9, "requested_dip": -80, "actual_px": 58.0, "background": "#182135"}
+{"event": "recovery", "s": 24.049, "tray_key": false}
+{"event": "start", "s": 25.05, "track": "Desktop A", "time": "25:00", "playing": true, "position_ms": 10357, "editor_foreground": true, "caret": 14, "endpoints": 0, "elapsed": 0.008}
+{"event": "skin", "s": 25.565, "invalid": false, "elapsed_ms": 180.6, "requested_dip": -492, "actual_px": -615.0, "background": "#182135"}
+{"event": "tabs unavailable", "s": 25.565}
+{"event": "return from tabs", "s": 26.189, "track": "Desktop A", "time": "24:59", "playing": true, "position_ms": 11492, "editor_foreground": false, "caret": 14, "endpoints": 0}
+{"event": "pointer", "s": 26.778, "action": "next", "sent": true, "active_before": false, "active_after": false, "unchanged": true}
+{"event": "track change", "s": 27.522, "switched": true, "selected": "selected Desktop B", "art_before": "#090A0C", "art_after": "#090A0C", "buttons": {"Previous track": true, "Pause media": true, "Next track": true, "Pause focus timer": true, "Cancel focus timer": true}}
+{"event": "after track change", "s": 27.848, "track": "Desktop B", "time": "24:58", "playing": true, "position_ms": 640, "editor_foreground": false, "caret": 14, "endpoints": 0}
+{"event": "session closed", "s": 30.568, "shown": "", "time": "24:55", "size": [330, 45]}
+{"event": "exit", "s": 31.284, "tray_exit": true, "status": 0, "window": false, "tray": false, "app_files": ["skins\\Monochrome\\skin.toml", "skins\\Obsidian\\skin.toml", "skins\\active.txt"], "finished": "2026-12-25T00:43:45+0530"}

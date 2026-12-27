@@ -1,0 +1,8484 @@
+{
+  "started": "2026-12-27T18:15:29+0530",
+  "environment": {
+    "cpu": "AMD Ryzen 5 5500H with Radeon Graphics",
+    "logical_processors": 8,
+    "ram_gib": 13.86,
+    "os": {
+      "ProductName": "Windows 10 Home Single Language",
+      "DisplayVersion": "26H2",
+      "CurrentBuildNumber": "26300",
+      "UBR": 10251
+    },
+    "display": "1920x1080@144Hz",
+    "dpi": 120,
+    "scale_pct": 125,
+    "gpus": [
+      "AMD Radeon(TM) Graphics"
+    ],
+    "power_scheme": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Balanced)",
+    "client_area_animation": true
+  },
+  "profile_exe": "C:\\Rex\\Invland\\target\\release\\inv-island.exe",
+  "profile_sha256": "acc6be6c1dd929accde1a18c62639c7ce5ea4cfe64efb060cc2b7a0c7b300ef1",
+  "baseline_exe": "C:\\Rex\\Invland\\dist\\INV-Island-0.1.0-rc.3-windows-x64\\inv-island.exe",
+  "baseline_sha256": "14c78b0599955f471f9dba79fbf0c10f8a2fd805797ea71d3cc850bfe5a876f0",
+  "rc3_parity_30_idle": {
+    "cycles": 30,
+    "elapsed_s": 13.208,
+    "cpu_s": 1.484375,
+    "cpu_pct": 1.4048,
+    "motion": {
+      "intervals": 925,
+      "median_ms": 11.973,
+      "mean_ms": 12.112,
+      "p95_ms": 13.314,
+      "max_ms": 37.204,
+      "over_16_7_ms": 3,
+      "over_33_ms": 1
+    },
+    "phases": {},
+    "anim_phases": {},
+    "settled_expanded_phases": {},
+    "settled_compact_phases": {},
+    "mem_before": {
+      "uss_mib": 2.0390625,
+      "ws_mib": 15.921875,
+      "commit_mib": 3.140625,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "mem_after": {
+      "uss_mib": 2.1796875,
+      "ws_mib": 16.37890625,
+      "commit_mib": 3.28515625,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "uss_series": [
+      2.039,
+      2.18,
+      2.18,
+      2.18,
+      2.18
+    ],
+    "commit_series": [
+      3.141,
+      3.285,
+      3.285,
+      3.285,
+      3.285
+    ],
+    "gdi_series": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "launch_ms": 56.47
+  },
+  "idle": {
+    "warmup_s": 60,
+    "idle_s": 300,
+    "elapsed_s": 300.002,
+    "cpu_s": 0.625,
+    "cpu_pct": 0.02604,
+    "uss_median_mib": 1.379,
+    "uss_peak_mib": 1.859,
+    "commit_median_mib": 2.594,
+    "commit_peak_mib": 2.66,
+    "gdi_min": 1,
+    "gdi_max": 1,
+    "gdi_peak": 8,
+    "first_60s_submissions": 17,
+    "submissions": 172,
+    "phases": {
+      "total_us": {
+        "n": 172,
+        "min": 746,
+        "median": 1651.5,
+        "mean": 1816.355,
+        "p95": 3024,
+        "max": 4365
+      },
+      "update_us": {
+        "n": 172,
+        "min": 0,
+        "median": 0.0,
+        "mean": 6.948,
+        "p95": 69,
+        "max": 143
+      },
+      "geo_us": {
+        "n": 172,
+        "min": 0,
+        "median": 7.0,
+        "mean": 6.721,
+        "p95": 11,
+        "max": 46
+      },
+      "surf_us": {
+        "n": 172,
+        "min": 115,
+        "median": 179.0,
+        "mean": 189.663,
+        "p95": 268,
+        "max": 549
+      },
+      "text_us": {
+        "n": 172,
+        "min": 193,
+        "median": 254.5,
+        "mean": 288.605,
+        "p95": 384,
+        "max": 1944
+      },
+      "raster_us": {
+        "n": 172,
+        "min": 122,
+        "median": 606.0,
+        "mean": 767.128,
+        "p95": 1748,
+        "max": 2179
+      },
+      "backdrop_us": {
+        "n": 172,
+        "min": 84,
+        "median": 424.0,
+        "mean": 509.802,
+        "p95": 1152,
+        "max": 1464
+      },
+      "shapes_us": {
+        "n": 172,
+        "min": 15,
+        "median": 145.0,
+        "mean": 189.052,
+        "p95": 497,
+        "max": 685
+      },
+      "ink_us": {
+        "n": 172,
+        "min": 12,
+        "median": 26.5,
+        "mean": 34.174,
+        "p95": 77,
+        "max": 109
+      },
+      "submit_us": {
+        "n": 172,
+        "min": 94,
+        "median": 336.5,
+        "mean": 335.413,
+        "p95": 497,
+        "max": 675
+      },
+      "uia_us": {
+        "n": 172,
+        "min": 20,
+        "median": 95.5,
+        "mean": 107.448,
+        "p95": 247,
+        "max": 418
+      },
+      "alloc_n": {
+        "n": 172,
+        "min": 6,
+        "median": 9.0,
+        "mean": 8.297,
+        "p95": 14,
+        "max": 19
+      },
+      "realloc_n": {
+        "n": 172,
+        "min": 2,
+        "median": 2.0,
+        "mean": 3.977,
+        "p95": 6,
+        "max": 6
+      },
+      "alloc_b": {
+        "n": 172,
+        "min": 1617,
+        "median": 3643.0,
+        "mean": 3911.674,
+        "p95": 6207,
+        "max": 6842
+      },
+      "upd_alloc": {
+        "n": 172,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.698,
+        "p95": 8,
+        "max": 10
+      },
+      "txt_alloc": {
+        "n": 172,
+        "min": 2,
+        "median": 2.0,
+        "mean": 3.977,
+        "p95": 6,
+        "max": 6
+      },
+      "rst_alloc": {
+        "n": 172,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 172,
+        "min": 2,
+        "median": 4.0,
+        "mean": 3.105,
+        "p95": 4,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 172,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 172,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 172,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 172,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 172,
+        "min": 8,
+        "median": 9.0,
+        "mean": 8.547,
+        "p95": 9,
+        "max": 9
+      }
+    },
+    "launch_ms": 37.34
+  },
+  "launches_ms": [
+    56.2,
+    42.62,
+    37.74,
+    35.55,
+    57.36
+  ],
+  "cycles_30_idle_obsidian": {
+    "cycles": 30,
+    "elapsed_s": 13.193,
+    "cpu_s": 1.875,
+    "cpu_pct": 1.7765,
+    "motion": {
+      "intervals": 891,
+      "median_ms": 12.433,
+      "mean_ms": 12.533,
+      "p95_ms": 13.984,
+      "max_ms": 16.666,
+      "over_16_7_ms": 0,
+      "over_33_ms": 0
+    },
+    "phases": {
+      "total_us": {
+        "n": 948,
+        "min": 752,
+        "median": 1966.5,
+        "mean": 2064.483,
+        "p95": 3433,
+        "max": 6703
+      },
+      "update_us": {
+        "n": 948,
+        "min": 0,
+        "median": 0.0,
+        "mean": 7.453,
+        "p95": 75,
+        "max": 614
+      },
+      "geo_us": {
+        "n": 948,
+        "min": 1,
+        "median": 8.0,
+        "mean": 9.132,
+        "p95": 18,
+        "max": 124
+      },
+      "surf_us": {
+        "n": 948,
+        "min": 118,
+        "median": 227.5,
+        "mean": 252.845,
+        "p95": 450,
+        "max": 1289
+      },
+      "text_us": {
+        "n": 948,
+        "min": 198,
+        "median": 285.0,
+        "mean": 310.596,
+        "p95": 497,
+        "max": 2018
+      },
+      "raster_us": {
+        "n": 948,
+        "min": 120,
+        "median": 593.0,
+        "mean": 802.624,
+        "p95": 1872,
+        "max": 3558
+      },
+      "backdrop_us": {
+        "n": 948,
+        "min": 84,
+        "median": 444.0,
+        "mean": 527.136,
+        "p95": 1209,
+        "max": 1570
+      },
+      "shapes_us": {
+        "n": 948,
+        "min": 15,
+        "median": 30.0,
+        "mean": 198.284,
+        "p95": 551,
+        "max": 2133
+      },
+      "ink_us": {
+        "n": 948,
+        "min": 12,
+        "median": 26.0,
+        "mean": 37.597,
+        "p95": 82,
+        "max": 738
+      },
+      "submit_us": {
+        "n": 948,
+        "min": 83,
+        "median": 397.0,
+        "mean": 419.136,
+        "p95": 666,
+        "max": 2059
+      },
+      "uia_us": {
+        "n": 948,
+        "min": 6,
+        "median": 106.0,
+        "mean": 131.233,
+        "p95": 313,
+        "max": 984
+      },
+      "alloc_n": {
+        "n": 948,
+        "min": 6,
+        "median": 9.0,
+        "mean": 8.146,
+        "p95": 14,
+        "max": 19
+      },
+      "realloc_n": {
+        "n": 948,
+        "min": 2,
+        "median": 2.0,
+        "mean": 3.932,
+        "p95": 6,
+        "max": 6
+      },
+      "alloc_b": {
+        "n": 948,
+        "min": 1617,
+        "median": 3589.0,
+        "mean": 3886.899,
+        "p95": 6207,
+        "max": 6842
+      },
+      "upd_alloc": {
+        "n": 948,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.57,
+        "p95": 8,
+        "max": 10
+      },
+      "txt_alloc": {
+        "n": 948,
+        "min": 2,
+        "median": 2.0,
+        "mean": 3.932,
+        "p95": 6,
+        "max": 6
+      },
+      "rst_alloc": {
+        "n": 948,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 948,
+        "min": 2,
+        "median": 4.0,
+        "mean": 3.093,
+        "p95": 4,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 948,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 948,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 948,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 948,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 948,
+        "min": 9,
+        "median": 9.0,
+        "mean": 9.499,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "anim_phases": {
+      "total_us": {
+        "n": 888,
+        "min": 752,
+        "median": 1962.5,
+        "mean": 2070.68,
+        "p95": 3432,
+        "max": 6703
+      },
+      "update_us": {
+        "n": 888,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "geo_us": {
+        "n": 888,
+        "min": 4,
+        "median": 8.0,
+        "mean": 9.572,
+        "p95": 19,
+        "max": 124
+      },
+      "surf_us": {
+        "n": 888,
+        "min": 118,
+        "median": 226.0,
+        "mean": 251.809,
+        "p95": 442,
+        "max": 1274
+      },
+      "text_us": {
+        "n": 888,
+        "min": 198,
+        "median": 286.0,
+        "mean": 312.378,
+        "p95": 508,
+        "max": 2018
+      },
+      "raster_us": {
+        "n": 888,
+        "min": 121,
+        "median": 593.0,
+        "mean": 796.484,
+        "p95": 1858,
+        "max": 3558
+      },
+      "backdrop_us": {
+        "n": 888,
+        "min": 84,
+        "median": 444.0,
+        "mean": 523.713,
+        "p95": 1186,
+        "max": 1570
+      },
+      "shapes_us": {
+        "n": 888,
+        "min": 15,
+        "median": 29.0,
+        "mean": 195.988,
+        "p95": 547,
+        "max": 2133
+      },
+      "ink_us": {
+        "n": 888,
+        "min": 12,
+        "median": 26.0,
+        "mean": 37.217,
+        "p95": 82,
+        "max": 738
+      },
+      "submit_us": {
+        "n": 888,
+        "min": 83,
+        "median": 404.5,
+        "mean": 435.916,
+        "p95": 670,
+        "max": 2059
+      },
+      "uia_us": {
+        "n": 888,
+        "min": 6,
+        "median": 107.0,
+        "mean": 132.624,
+        "p95": 316,
+        "max": 984
+      },
+      "alloc_n": {
+        "n": 888,
+        "min": 6,
+        "median": 8.0,
+        "mean": 7.581,
+        "p95": 9,
+        "max": 11
+      },
+      "realloc_n": {
+        "n": 888,
+        "min": 2,
+        "median": 2.0,
+        "mean": 3.928,
+        "p95": 6,
+        "max": 6
+      },
+      "alloc_b": {
+        "n": 888,
+        "min": 1617,
+        "median": 3589.0,
+        "mean": 3840.068,
+        "p95": 6183,
+        "max": 6207
+      },
+      "upd_alloc": {
+        "n": 888,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "txt_alloc": {
+        "n": 888,
+        "min": 2,
+        "median": 2.0,
+        "mean": 3.928,
+        "p95": 6,
+        "max": 6
+      },
+      "rst_alloc": {
+        "n": 888,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 888,
+        "min": 2,
+        "median": 4.0,
+        "mean": 3.099,
+        "p95": 4,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 888,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 888,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 888,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 888,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 888,
+        "min": 9,
+        "median": 9.0,
+        "mean": 9.499,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "settled_expanded_phases": {
+      "total_us": {
+        "n": 28,
+        "min": 2175,
+        "median": 2854.0,
+        "mean": 3025.357,
+        "p95": 4031,
+        "max": 5613
+      },
+      "update_us": {
+        "n": 28,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "geo_us": {
+        "n": 28,
+        "min": 5,
+        "median": 7.5,
+        "mean": 10.321,
+        "p95": 34,
+        "max": 36
+      },
+      "surf_us": {
+        "n": 28,
+        "min": 178,
+        "median": 274.5,
+        "mean": 295.964,
+        "p95": 408,
+        "max": 663
+      },
+      "text_us": {
+        "n": 28,
+        "min": 202,
+        "median": 274.5,
+        "mean": 333.607,
+        "p95": 766,
+        "max": 998
+      },
+      "raster_us": {
+        "n": 28,
+        "min": 1252,
+        "median": 1686.5,
+        "mean": 1726.571,
+        "p95": 2181,
+        "max": 3558
+      },
+      "backdrop_us": {
+        "n": 28,
+        "min": 812,
+        "median": 1068.0,
+        "mean": 1084.107,
+        "p95": 1405,
+        "max": 1515
+      },
+      "shapes_us": {
+        "n": 28,
+        "min": 339,
+        "median": 424.0,
+        "mean": 503.536,
+        "p95": 630,
+        "max": 2133
+      },
+      "ink_us": {
+        "n": 28,
+        "min": 50,
+        "median": 56.0,
+        "mean": 66.357,
+        "p95": 114,
+        "max": 119
+      },
+      "submit_us": {
+        "n": 28,
+        "min": 130,
+        "median": 398.0,
+        "mean": 409.393,
+        "p95": 670,
+        "max": 1168
+      },
+      "uia_us": {
+        "n": 28,
+        "min": 51,
+        "median": 85.5,
+        "mean": 105.536,
+        "p95": 178,
+        "max": 387
+      },
+      "alloc_n": {
+        "n": 28,
+        "min": 9,
+        "median": 9.0,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      },
+      "realloc_n": {
+        "n": 28,
+        "min": 6,
+        "median": 6.0,
+        "mean": 6.0,
+        "p95": 6,
+        "max": 6
+      },
+      "alloc_b": {
+        "n": 28,
+        "min": 6207,
+        "median": 6207.0,
+        "mean": 6207.0,
+        "p95": 6207,
+        "max": 6207
+      },
+      "upd_alloc": {
+        "n": 28,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "txt_alloc": {
+        "n": 28,
+        "min": 6,
+        "median": 6.0,
+        "mean": 6.0,
+        "p95": 6,
+        "max": 6
+      },
+      "rst_alloc": {
+        "n": 28,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 28,
+        "min": 4,
+        "median": 4.0,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "gdi_pre": {
+        "n": 28,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 28,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 28,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 28,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 28,
+        "min": 9,
+        "median": 9.0,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      }
+    },
+    "settled_compact_phases": {
+      "total_us": {
+        "n": 29,
+        "min": 752,
+        "median": 1166,
+        "mean": 1271.241,
+        "p95": 1935,
+        "max": 2000
+      },
+      "update_us": {
+        "n": 29,
+        "min": 0,
+        "median": 0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "geo_us": {
+        "n": 29,
+        "min": 4,
+        "median": 6,
+        "mean": 10.621,
+        "p95": 26,
+        "max": 112
+      },
+      "surf_us": {
+        "n": 29,
+        "min": 129,
+        "median": 182,
+        "mean": 202.552,
+        "p95": 326,
+        "max": 576
+      },
+      "text_us": {
+        "n": 29,
+        "min": 200,
+        "median": 273,
+        "mean": 300.517,
+        "p95": 470,
+        "max": 796
+      },
+      "raster_us": {
+        "n": 29,
+        "min": 121,
+        "median": 163,
+        "mean": 166.655,
+        "p95": 203,
+        "max": 279
+      },
+      "backdrop_us": {
+        "n": 29,
+        "min": 84,
+        "median": 112,
+        "mean": 114.207,
+        "p95": 138,
+        "max": 198
+      },
+      "shapes_us": {
+        "n": 29,
+        "min": 15,
+        "median": 23,
+        "mean": 20.897,
+        "p95": 26,
+        "max": 27
+      },
+      "ink_us": {
+        "n": 29,
+        "min": 12,
+        "median": 17,
+        "mean": 17.172,
+        "p95": 21,
+        "max": 42
+      },
+      "submit_us": {
+        "n": 29,
+        "min": 83,
+        "median": 322,
+        "mean": 306.552,
+        "p95": 513,
+        "max": 535
+      },
+      "uia_us": {
+        "n": 29,
+        "min": 31,
+        "median": 111,
+        "mean": 136.172,
+        "p95": 349,
+        "max": 350
+      },
+      "alloc_n": {
+        "n": 29,
+        "min": 6,
+        "median": 6,
+        "mean": 6.0,
+        "p95": 6,
+        "max": 6
+      },
+      "realloc_n": {
+        "n": 29,
+        "min": 2,
+        "median": 2,
+        "mean": 2.0,
+        "p95": 2,
+        "max": 2
+      },
+      "alloc_b": {
+        "n": 29,
+        "min": 1617,
+        "median": 1617,
+        "mean": 1617.0,
+        "p95": 1617,
+        "max": 1617
+      },
+      "upd_alloc": {
+        "n": 29,
+        "min": 0,
+        "median": 0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "txt_alloc": {
+        "n": 29,
+        "min": 2,
+        "median": 2,
+        "mean": 2.0,
+        "p95": 2,
+        "max": 2
+      },
+      "rst_alloc": {
+        "n": 29,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 29,
+        "min": 2,
+        "median": 2,
+        "mean": 2.0,
+        "p95": 2,
+        "max": 2
+      },
+      "gdi_pre": {
+        "n": 29,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 29,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 29,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 29,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 29,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "mem_before": {
+      "uss_mib": 1.765625,
+      "ws_mib": 13.921875,
+      "commit_mib": 2.49609375,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 9
+    },
+    "mem_after": {
+      "uss_mib": 1.84765625,
+      "ws_mib": 14.375,
+      "commit_mib": 2.65234375,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "uss_series": [
+      1.766,
+      1.84,
+      1.848,
+      1.848,
+      1.848
+    ],
+    "commit_series": [
+      2.496,
+      2.652,
+      2.652,
+      2.652,
+      2.652
+    ],
+    "gdi_series": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "cycles_30_media_focus_obsidian": {
+    "cycles": 30,
+    "elapsed_s": 13.376,
+    "cpu_s": 3.296875,
+    "cpu_pct": 3.081,
+    "motion": {
+      "intervals": 808,
+      "median_ms": 13.747,
+      "mean_ms": 13.925,
+      "p95_ms": 16.86,
+      "max_ms": 27.309,
+      "over_16_7_ms": 46,
+      "over_33_ms": 0
+    },
+    "phases": {
+      "total_us": {
+        "n": 861,
+        "min": 1363,
+        "median": 3368,
+        "mean": 3658.541,
+        "p95": 6419,
+        "max": 14374
+      },
+      "update_us": {
+        "n": 861,
+        "min": 0,
+        "median": 0,
+        "mean": 9.734,
+        "p95": 101,
+        "max": 485
+      },
+      "geo_us": {
+        "n": 861,
+        "min": 1,
+        "median": 10,
+        "mean": 11.633,
+        "p95": 19,
+        "max": 209
+      },
+      "surf_us": {
+        "n": 861,
+        "min": 105,
+        "median": 269,
+        "mean": 303.415,
+        "p95": 571,
+        "max": 1467
+      },
+      "text_us": {
+        "n": 861,
+        "min": 345,
+        "median": 739,
+        "mean": 803.517,
+        "p95": 1295,
+        "max": 12255
+      },
+      "raster_us": {
+        "n": 861,
+        "min": 527,
+        "median": 1429,
+        "mean": 1829.158,
+        "p95": 3855,
+        "max": 6722
+      },
+      "backdrop_us": {
+        "n": 861,
+        "min": 272,
+        "median": 938,
+        "mean": 1029.249,
+        "p95": 2099,
+        "max": 4764
+      },
+      "shapes_us": {
+        "n": 861,
+        "min": 160,
+        "median": 311,
+        "mean": 631.729,
+        "p95": 1515,
+        "max": 2143
+      },
+      "ink_us": {
+        "n": 861,
+        "min": 42,
+        "median": 73,
+        "mean": 94.526,
+        "p95": 186,
+        "max": 1072
+      },
+      "submit_us": {
+        "n": 861,
+        "min": 62,
+        "median": 425,
+        "mean": 437.66,
+        "p95": 704,
+        "max": 1571
+      },
+      "uia_us": {
+        "n": 861,
+        "min": 11,
+        "median": 98,
+        "mean": 126.383,
+        "p95": 319,
+        "max": 1178
+      },
+      "alloc_n": {
+        "n": 861,
+        "min": 10,
+        "median": 16,
+        "mean": 14.199,
+        "p95": 25,
+        "max": 33
+      },
+      "realloc_n": {
+        "n": 861,
+        "min": 5,
+        "median": 7,
+        "mean": 8.328,
+        "p95": 12,
+        "max": 14
+      },
+      "alloc_b": {
+        "n": 861,
+        "min": 4688,
+        "median": 6208,
+        "mean": 6009.963,
+        "p95": 7147,
+        "max": 8791
+      },
+      "upd_alloc": {
+        "n": 861,
+        "min": 0,
+        "median": 0,
+        "mean": 1.362,
+        "p95": 17,
+        "max": 17
+      },
+      "txt_alloc": {
+        "n": 861,
+        "min": 5,
+        "median": 5,
+        "mean": 9.171,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 861,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 861,
+        "min": 4,
+        "median": 4,
+        "mean": 5.066,
+        "p95": 6,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 861,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 861,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 861,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 861,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 861,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "anim_phases": {
+      "total_us": {
+        "n": 788,
+        "min": 1363,
+        "median": 3371.0,
+        "mean": 3665.348,
+        "p95": 6393,
+        "max": 14374
+      },
+      "update_us": {
+        "n": 788,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "geo_us": {
+        "n": 788,
+        "min": 2,
+        "median": 11.0,
+        "mean": 12.345,
+        "p95": 20,
+        "max": 209
+      },
+      "surf_us": {
+        "n": 788,
+        "min": 130,
+        "median": 269.0,
+        "mean": 303.876,
+        "p95": 573,
+        "max": 1467
+      },
+      "text_us": {
+        "n": 788,
+        "min": 350,
+        "median": 741.0,
+        "mean": 810.674,
+        "p95": 1298,
+        "max": 12255
+      },
+      "raster_us": {
+        "n": 788,
+        "min": 527,
+        "median": 1430.0,
+        "mean": 1811.133,
+        "p95": 3809,
+        "max": 6722
+      },
+      "backdrop_us": {
+        "n": 788,
+        "min": 275,
+        "median": 939.5,
+        "mean": 1026.041,
+        "p95": 2060,
+        "max": 4764
+      },
+      "shapes_us": {
+        "n": 788,
+        "min": 160,
+        "median": 310.5,
+        "mean": 618.001,
+        "p95": 1495,
+        "max": 2143
+      },
+      "ink_us": {
+        "n": 788,
+        "min": 42,
+        "median": 72.5,
+        "mean": 93.108,
+        "p95": 180,
+        "max": 1072
+      },
+      "submit_us": {
+        "n": 788,
+        "min": 93,
+        "median": 439.0,
+        "mean": 461.703,
+        "p95": 710,
+        "max": 1571
+      },
+      "uia_us": {
+        "n": 788,
+        "min": 11,
+        "median": 98.0,
+        "mean": 128.241,
+        "p95": 331,
+        "max": 1178
+      },
+      "alloc_n": {
+        "n": 788,
+        "min": 10,
+        "median": 10.0,
+        "mean": 12.916,
+        "p95": 16,
+        "max": 18
+      },
+      "realloc_n": {
+        "n": 788,
+        "min": 5,
+        "median": 5.0,
+        "mean": 8.225,
+        "p95": 12,
+        "max": 12
+      },
+      "alloc_b": {
+        "n": 788,
+        "min": 4688,
+        "median": 5528.0,
+        "mean": 5880.869,
+        "p95": 7147,
+        "max": 7147
+      },
+      "upd_alloc": {
+        "n": 788,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "txt_alloc": {
+        "n": 788,
+        "min": 5,
+        "median": 5.0,
+        "mean": 9.146,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 788,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 788,
+        "min": 4,
+        "median": 4.0,
+        "mean": 5.074,
+        "p95": 6,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 788,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 788,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 788,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 788,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 788,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "settled_expanded_phases": {
+      "total_us": {
+        "n": 27,
+        "min": 4066,
+        "median": 5301,
+        "mean": 5420.037,
+        "p95": 7042,
+        "max": 7167
+      },
+      "update_us": {
+        "n": 27,
+        "min": 0,
+        "median": 0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "geo_us": {
+        "n": 27,
+        "min": 8,
+        "median": 10,
+        "mean": 12.111,
+        "p95": 22,
+        "max": 43
+      },
+      "surf_us": {
+        "n": 27,
+        "min": 211,
+        "median": 327,
+        "mean": 361.926,
+        "p95": 578,
+        "max": 868
+      },
+      "text_us": {
+        "n": 27,
+        "min": 632,
+        "median": 886,
+        "mean": 956.704,
+        "p95": 1489,
+        "max": 2107
+      },
+      "raster_us": {
+        "n": 27,
+        "min": 2718,
+        "median": 3553,
+        "mean": 3563.185,
+        "p95": 4572,
+        "max": 4950
+      },
+      "backdrop_us": {
+        "n": 27,
+        "min": 1440,
+        "median": 1920,
+        "mean": 1876.259,
+        "p95": 2457,
+        "max": 2636
+      },
+      "shapes_us": {
+        "n": 27,
+        "min": 1001,
+        "median": 1301,
+        "mean": 1367.63,
+        "p95": 1776,
+        "max": 1838
+      },
+      "ink_us": {
+        "n": 27,
+        "min": 118,
+        "median": 147,
+        "mean": 154.852,
+        "p95": 191,
+        "max": 314
+      },
+      "submit_us": {
+        "n": 27,
+        "min": 120,
+        "median": 213,
+        "mean": 327.852,
+        "p95": 714,
+        "max": 719
+      },
+      "uia_us": {
+        "n": 27,
+        "min": 14,
+        "median": 61,
+        "mean": 75.815,
+        "p95": 171,
+        "max": 202
+      },
+      "alloc_n": {
+        "n": 27,
+        "min": 16,
+        "median": 16,
+        "mean": 16.0,
+        "p95": 16,
+        "max": 16
+      },
+      "realloc_n": {
+        "n": 27,
+        "min": 12,
+        "median": 12,
+        "mean": 12.0,
+        "p95": 12,
+        "max": 12
+      },
+      "alloc_b": {
+        "n": 27,
+        "min": 7147,
+        "median": 7147,
+        "mean": 7147.0,
+        "p95": 7147,
+        "max": 7147
+      },
+      "upd_alloc": {
+        "n": 27,
+        "min": 0,
+        "median": 0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "txt_alloc": {
+        "n": 27,
+        "min": 14,
+        "median": 14,
+        "mean": 14.0,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 27,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 27,
+        "min": 6,
+        "median": 6,
+        "mean": 6.0,
+        "p95": 6,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 27,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 27,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 27,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 27,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 27,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "settled_compact_phases": {
+      "total_us": {
+        "n": 26,
+        "min": 1363,
+        "median": 1961.0,
+        "mean": 2063.577,
+        "p95": 3036,
+        "max": 3992
+      },
+      "update_us": {
+        "n": 26,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "geo_us": {
+        "n": 26,
+        "min": 6,
+        "median": 8.5,
+        "mean": 9.231,
+        "p95": 13,
+        "max": 22
+      },
+      "surf_us": {
+        "n": 26,
+        "min": 130,
+        "median": 189.0,
+        "mean": 252.077,
+        "p95": 349,
+        "max": 1467
+      },
+      "text_us": {
+        "n": 26,
+        "min": 411,
+        "median": 634.0,
+        "mean": 625.692,
+        "p95": 921,
+        "max": 1039
+      },
+      "raster_us": {
+        "n": 26,
+        "min": 527,
+        "median": 609.0,
+        "mean": 657.962,
+        "p95": 875,
+        "max": 998
+      },
+      "backdrop_us": {
+        "n": 26,
+        "min": 275,
+        "median": 304.5,
+        "mean": 345.154,
+        "p95": 484,
+        "max": 577
+      },
+      "shapes_us": {
+        "n": 26,
+        "min": 160,
+        "median": 197.5,
+        "mean": 210.846,
+        "p95": 284,
+        "max": 284
+      },
+      "ink_us": {
+        "n": 26,
+        "min": 42,
+        "median": 50.0,
+        "mean": 54.115,
+        "p95": 71,
+        "max": 83
+      },
+      "submit_us": {
+        "n": 26,
+        "min": 93,
+        "median": 300.0,
+        "mean": 272.731,
+        "p95": 503,
+        "max": 505
+      },
+      "uia_us": {
+        "n": 26,
+        "min": 11,
+        "median": 93.0,
+        "mean": 100.154,
+        "p95": 182,
+        "max": 248
+      },
+      "alloc_n": {
+        "n": 26,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      },
+      "realloc_n": {
+        "n": 26,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "alloc_b": {
+        "n": 26,
+        "min": 4748,
+        "median": 4748.0,
+        "mean": 4748.0,
+        "p95": 4748,
+        "max": 4748
+      },
+      "upd_alloc": {
+        "n": 26,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "txt_alloc": {
+        "n": 26,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "rst_alloc": {
+        "n": 26,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 26,
+        "min": 4,
+        "median": 4.0,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "gdi_pre": {
+        "n": 26,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 26,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 26,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 26,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 26,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "mem_before": {
+      "uss_mib": 1.91796875,
+      "ws_mib": 14.51953125,
+      "commit_mib": 2.65234375,
+      "gdi": 6,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "mem_after": {
+      "uss_mib": 2.078125,
+      "ws_mib": 14.875,
+      "commit_mib": 2.82421875,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "uss_series": [
+      1.918,
+      2.055,
+      2.055,
+      2.078,
+      2.078
+    ],
+    "commit_series": [
+      2.652,
+      2.824,
+      2.824,
+      2.824,
+      2.824
+    ],
+    "gdi_series": [
+      6,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "expansions_100_media_focus_obsidian": {
+    "cycles": 100,
+    "elapsed_s": 44.799,
+    "cpu_s": 8.828125,
+    "cpu_pct": 2.4633,
+    "motion": {
+      "intervals": 2699,
+      "median_ms": 13.626,
+      "mean_ms": 13.948,
+      "p95_ms": 16.766,
+      "max_ms": 98.568,
+      "over_16_7_ms": 141,
+      "over_33_ms": 4
+    },
+    "phases": {
+      "total_us": {
+        "n": 2863,
+        "min": 1462,
+        "median": 3245,
+        "mean": 3649.529,
+        "p95": 6258,
+        "max": 88024
+      },
+      "update_us": {
+        "n": 2863,
+        "min": 0,
+        "median": 0,
+        "mean": 9.38,
+        "p95": 94,
+        "max": 674
+      },
+      "geo_us": {
+        "n": 2863,
+        "min": 0,
+        "median": 9,
+        "mean": 10.913,
+        "p95": 18,
+        "max": 1073
+      },
+      "surf_us": {
+        "n": 2863,
+        "min": 131,
+        "median": 265,
+        "mean": 315.447,
+        "p95": 509,
+        "max": 66423
+      },
+      "text_us": {
+        "n": 2863,
+        "min": 339,
+        "median": 712,
+        "mean": 779.803,
+        "p95": 1215,
+        "max": 23732
+      },
+      "raster_us": {
+        "n": 2863,
+        "min": 521,
+        "median": 1424,
+        "mean": 1829.339,
+        "p95": 3841,
+        "max": 30772
+      },
+      "backdrop_us": {
+        "n": 2863,
+        "min": 271,
+        "median": 915,
+        "mean": 1029.285,
+        "p95": 2137,
+        "max": 6560
+      },
+      "shapes_us": {
+        "n": 2863,
+        "min": 173,
+        "median": 316,
+        "mean": 634.104,
+        "p95": 1532,
+        "max": 26385
+      },
+      "ink_us": {
+        "n": 2863,
+        "min": 40,
+        "median": 74,
+        "mean": 91.629,
+        "p95": 180,
+        "max": 512
+      },
+      "submit_us": {
+        "n": 2863,
+        "min": 70,
+        "median": 414,
+        "mean": 463.06,
+        "p95": 694,
+        "max": 23232
+      },
+      "uia_us": {
+        "n": 2863,
+        "min": 10,
+        "median": 93,
+        "mean": 117.742,
+        "p95": 283,
+        "max": 1761
+      },
+      "alloc_n": {
+        "n": 2863,
+        "min": 10,
+        "median": 16,
+        "mean": 14.161,
+        "p95": 25,
+        "max": 33
+      },
+      "realloc_n": {
+        "n": 2863,
+        "min": 5,
+        "median": 5,
+        "mean": 8.299,
+        "p95": 12,
+        "max": 14
+      },
+      "alloc_b": {
+        "n": 2863,
+        "min": 4748,
+        "median": 5676,
+        "mean": 6005.08,
+        "p95": 7147,
+        "max": 8791
+      },
+      "upd_alloc": {
+        "n": 2863,
+        "min": 0,
+        "median": 0,
+        "mean": 1.349,
+        "p95": 17,
+        "max": 17
+      },
+      "txt_alloc": {
+        "n": 2863,
+        "min": 5,
+        "median": 5,
+        "mean": 9.134,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 2863,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 2863,
+        "min": 4,
+        "median": 4,
+        "mean": 5.058,
+        "p95": 6,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 2863,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 2863,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 2863,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 2863,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 2863,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "anim_phases": {
+      "total_us": {
+        "n": 2625,
+        "min": 1462,
+        "median": 3232,
+        "mean": 3633.437,
+        "p95": 6226,
+        "max": 88024
+      },
+      "update_us": {
+        "n": 2625,
+        "min": 0,
+        "median": 0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "geo_us": {
+        "n": 2625,
+        "min": 2,
+        "median": 9,
+        "mean": 11.628,
+        "p95": 19,
+        "max": 1073
+      },
+      "surf_us": {
+        "n": 2625,
+        "min": 133,
+        "median": 265,
+        "mean": 317.779,
+        "p95": 506,
+        "max": 66423
+      },
+      "text_us": {
+        "n": 2625,
+        "min": 339,
+        "median": 713,
+        "mean": 783.998,
+        "p95": 1216,
+        "max": 23732
+      },
+      "raster_us": {
+        "n": 2625,
+        "min": 521,
+        "median": 1417,
+        "mean": 1800.215,
+        "p95": 3807,
+        "max": 9883
+      },
+      "backdrop_us": {
+        "n": 2625,
+        "min": 271,
+        "median": 915,
+        "mean": 1023.779,
+        "p95": 2109,
+        "max": 6560
+      },
+      "shapes_us": {
+        "n": 2625,
+        "min": 173,
+        "median": 314,
+        "mean": 611.949,
+        "p95": 1469,
+        "max": 6356
+      },
+      "ink_us": {
+        "n": 2625,
+        "min": 40,
+        "median": 73,
+        "mean": 90.447,
+        "p95": 178,
+        "max": 512
+      },
+      "submit_us": {
+        "n": 2625,
+        "min": 95,
+        "median": 426,
+        "mean": 476.068,
+        "p95": 698,
+        "max": 12505
+      },
+      "uia_us": {
+        "n": 2625,
+        "min": 10,
+        "median": 95,
+        "mean": 119.913,
+        "p95": 292,
+        "max": 1761
+      },
+      "alloc_n": {
+        "n": 2625,
+        "min": 10,
+        "median": 10,
+        "mean": 12.884,
+        "p95": 16,
+        "max": 18
+      },
+      "realloc_n": {
+        "n": 2625,
+        "min": 5,
+        "median": 5,
+        "mean": 8.187,
+        "p95": 12,
+        "max": 12
+      },
+      "alloc_b": {
+        "n": 2625,
+        "min": 4748,
+        "median": 5528,
+        "mean": 5874.903,
+        "p95": 7147,
+        "max": 7147
+      },
+      "upd_alloc": {
+        "n": 2625,
+        "min": 0,
+        "median": 0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "txt_alloc": {
+        "n": 2625,
+        "min": 5,
+        "median": 5,
+        "mean": 9.097,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 2625,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 2625,
+        "min": 4,
+        "median": 4,
+        "mean": 5.063,
+        "p95": 6,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 2625,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 2625,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 2625,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 2625,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 2625,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "settled_expanded_phases": {
+      "total_us": {
+        "n": 81,
+        "min": 3922,
+        "median": 5020,
+        "mean": 5263.432,
+        "p95": 6686,
+        "max": 14270
+      },
+      "update_us": {
+        "n": 81,
+        "min": 0,
+        "median": 0,
+        "mean": 0.642,
+        "p95": 0,
+        "max": 52
+      },
+      "geo_us": {
+        "n": 81,
+        "min": 4,
+        "median": 9,
+        "mean": 13.691,
+        "p95": 22,
+        "max": 228
+      },
+      "surf_us": {
+        "n": 81,
+        "min": 238,
+        "median": 334,
+        "mean": 374.938,
+        "p95": 621,
+        "max": 1068
+      },
+      "text_us": {
+        "n": 81,
+        "min": 624,
+        "median": 821,
+        "mean": 967.605,
+        "p95": 1434,
+        "max": 4542
+      },
+      "raster_us": {
+        "n": 81,
+        "min": 2685,
+        "median": 3198,
+        "mean": 3400.074,
+        "p95": 4444,
+        "max": 9883
+      },
+      "backdrop_us": {
+        "n": 81,
+        "min": 1416,
+        "median": 1592,
+        "mean": 1757.259,
+        "p95": 2342,
+        "max": 3197
+      },
+      "shapes_us": {
+        "n": 81,
+        "min": 1042,
+        "median": 1231,
+        "mean": 1384.519,
+        "p95": 1810,
+        "max": 6356
+      },
+      "ink_us": {
+        "n": 81,
+        "min": 117,
+        "median": 143,
+        "mean": 159.704,
+        "p95": 230,
+        "max": 396
+      },
+      "submit_us": {
+        "n": 81,
+        "min": 104,
+        "median": 201,
+        "mean": 319.728,
+        "p95": 668,
+        "max": 1914
+      },
+      "uia_us": {
+        "n": 81,
+        "min": 12,
+        "median": 61,
+        "mean": 74.123,
+        "p95": 157,
+        "max": 223
+      },
+      "alloc_n": {
+        "n": 81,
+        "min": 16,
+        "median": 16,
+        "mean": 16.16,
+        "p95": 16,
+        "max": 29
+      },
+      "realloc_n": {
+        "n": 81,
+        "min": 12,
+        "median": 12,
+        "mean": 12.025,
+        "p95": 12,
+        "max": 14
+      },
+      "alloc_b": {
+        "n": 81,
+        "min": 7147,
+        "median": 7147,
+        "mean": 7165.481,
+        "p95": 7147,
+        "max": 8644
+      },
+      "upd_alloc": {
+        "n": 81,
+        "min": 0,
+        "median": 0,
+        "mean": 0.185,
+        "p95": 0,
+        "max": 15
+      },
+      "txt_alloc": {
+        "n": 81,
+        "min": 14,
+        "median": 14,
+        "mean": 14.0,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 81,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 81,
+        "min": 6,
+        "median": 6,
+        "mean": 6.0,
+        "p95": 6,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 81,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 81,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 81,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 81,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 81,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "settled_compact_phases": {
+      "total_us": {
+        "n": 84,
+        "min": 1462,
+        "median": 1918.0,
+        "mean": 2111.321,
+        "p95": 3060,
+        "max": 4020
+      },
+      "update_us": {
+        "n": 84,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "geo_us": {
+        "n": 84,
+        "min": 3,
+        "median": 8.0,
+        "mean": 8.595,
+        "p95": 14,
+        "max": 33
+      },
+      "surf_us": {
+        "n": 84,
+        "min": 140,
+        "median": 200.0,
+        "mean": 235.536,
+        "p95": 436,
+        "max": 639
+      },
+      "text_us": {
+        "n": 84,
+        "min": 421,
+        "median": 590.5,
+        "mean": 628.798,
+        "p95": 907,
+        "max": 1227
+      },
+      "raster_us": {
+        "n": 84,
+        "min": 545,
+        "median": 711.0,
+        "mean": 747.0,
+        "p95": 1028,
+        "max": 2074
+      },
+      "backdrop_us": {
+        "n": 84,
+        "min": 279,
+        "median": 354.5,
+        "mean": 390.5,
+        "p95": 482,
+        "max": 1433
+      },
+      "shapes_us": {
+        "n": 84,
+        "min": 177,
+        "median": 239.5,
+        "mean": 249.131,
+        "p95": 362,
+        "max": 518
+      },
+      "ink_us": {
+        "n": 84,
+        "min": 43,
+        "median": 57.0,
+        "mean": 61.655,
+        "p95": 81,
+        "max": 299
+      },
+      "submit_us": {
+        "n": 84,
+        "min": 95,
+        "median": 167.0,
+        "mean": 256.488,
+        "p95": 580,
+        "max": 670
+      },
+      "uia_us": {
+        "n": 84,
+        "min": 13,
+        "median": 100.0,
+        "mean": 113.095,
+        "p95": 211,
+        "max": 490
+      },
+      "alloc_n": {
+        "n": 84,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      },
+      "realloc_n": {
+        "n": 84,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "alloc_b": {
+        "n": 84,
+        "min": 4748,
+        "median": 4748.0,
+        "mean": 4748.0,
+        "p95": 4748,
+        "max": 4748
+      },
+      "upd_alloc": {
+        "n": 84,
+        "min": 0,
+        "median": 0.0,
+        "mean": 0.0,
+        "p95": 0,
+        "max": 0
+      },
+      "txt_alloc": {
+        "n": 84,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "rst_alloc": {
+        "n": 84,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 84,
+        "min": 4,
+        "median": 4.0,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "gdi_pre": {
+        "n": 84,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 84,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 84,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 84,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 84,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "mem_before": {
+      "uss_mib": 2.078125,
+      "ws_mib": 14.875,
+      "commit_mib": 2.82421875,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "mem_after": {
+      "uss_mib": 2.1171875,
+      "ws_mib": 14.9296875,
+      "commit_mib": 2.86328125,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "uss_series": [
+      2.078,
+      2.078,
+      2.078,
+      2.078,
+      2.125,
+      2.133,
+      2.133,
+      2.133,
+      2.117,
+      2.117,
+      2.117,
+      2.117
+    ],
+    "commit_series": [
+      2.824,
+      2.824,
+      2.824,
+      2.824,
+      2.891,
+      2.895,
+      2.895,
+      2.895,
+      2.863,
+      2.863,
+      2.863,
+      2.863
+    ],
+    "gdi_series": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "timer_ticks_compact_media_focus": {
+    "label": "MusicAndFocus 264x36",
+    "ticks_observed": 15,
+    "elapsed_s": 14.647,
+    "cpu_s": 0.0,
+    "cpu_pct": 0.0,
+    "phases": {
+      "total_us": {
+        "n": 15,
+        "min": 1415,
+        "median": 1814,
+        "mean": 1852.6,
+        "p95": 2427,
+        "max": 2427
+      },
+      "update_us": {
+        "n": 15,
+        "min": 25,
+        "median": 34,
+        "mean": 39.867,
+        "p95": 70,
+        "max": 70
+      },
+      "geo_us": {
+        "n": 15,
+        "min": 1,
+        "median": 2,
+        "mean": 2.4,
+        "p95": 6,
+        "max": 6
+      },
+      "surf_us": {
+        "n": 15,
+        "min": 137,
+        "median": 193,
+        "mean": 231.467,
+        "p95": 572,
+        "max": 572
+      },
+      "text_us": {
+        "n": 15,
+        "min": 451,
+        "median": 501,
+        "mean": 543.667,
+        "p95": 743,
+        "max": 743
+      },
+      "raster_us": {
+        "n": 15,
+        "min": 568,
+        "median": 744,
+        "mean": 744.4,
+        "p95": 987,
+        "max": 987
+      },
+      "backdrop_us": {
+        "n": 15,
+        "min": 281,
+        "median": 367,
+        "mean": 397.933,
+        "p95": 610,
+        "max": 610
+      },
+      "shapes_us": {
+        "n": 15,
+        "min": 182,
+        "median": 239,
+        "mean": 249.733,
+        "p95": 349,
+        "max": 349
+      },
+      "ink_us": {
+        "n": 15,
+        "min": 43,
+        "median": 58,
+        "mean": 59.733,
+        "p95": 101,
+        "max": 101
+      },
+      "submit_us": {
+        "n": 15,
+        "min": 97,
+        "median": 133,
+        "mean": 132.933,
+        "p95": 189,
+        "max": 189
+      },
+      "uia_us": {
+        "n": 15,
+        "min": 16,
+        "median": 58,
+        "mean": 66.0,
+        "p95": 124,
+        "max": 124
+      },
+      "alloc_n": {
+        "n": 15,
+        "min": 19,
+        "median": 19,
+        "mean": 19.0,
+        "p95": 19,
+        "max": 19
+      },
+      "realloc_n": {
+        "n": 15,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "alloc_b": {
+        "n": 15,
+        "min": 5493,
+        "median": 5493,
+        "mean": 5493.0,
+        "p95": 5493,
+        "max": 5493
+      },
+      "upd_alloc": {
+        "n": 15,
+        "min": 9,
+        "median": 9,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      },
+      "txt_alloc": {
+        "n": 15,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "rst_alloc": {
+        "n": 15,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 15,
+        "min": 4,
+        "median": 4,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "gdi_pre": {
+        "n": 15,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 15,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 15,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 15,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 15,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    }
+  },
+  "timer_ticks_expanded_media_focus": {
+    "label": "Expanded 372x144",
+    "ticks_observed": 15,
+    "elapsed_s": 14.808,
+    "cpu_s": 0.03125,
+    "cpu_pct": 0.0264,
+    "phases": {
+      "total_us": {
+        "n": 15,
+        "min": 4296,
+        "median": 4671,
+        "mean": 4964.0,
+        "p95": 6495,
+        "max": 6495
+      },
+      "update_us": {
+        "n": 15,
+        "min": 28,
+        "median": 45,
+        "mean": 48.267,
+        "p95": 75,
+        "max": 75
+      },
+      "geo_us": {
+        "n": 15,
+        "min": 1,
+        "median": 2,
+        "mean": 2.867,
+        "p95": 8,
+        "max": 8
+      },
+      "surf_us": {
+        "n": 15,
+        "min": 233,
+        "median": 292,
+        "mean": 341.4,
+        "p95": 572,
+        "max": 572
+      },
+      "text_us": {
+        "n": 15,
+        "min": 740,
+        "median": 921,
+        "mean": 940.067,
+        "p95": 1293,
+        "max": 1293
+      },
+      "raster_us": {
+        "n": 15,
+        "min": 2860,
+        "median": 3055,
+        "mean": 3291.8,
+        "p95": 4444,
+        "max": 4444
+      },
+      "backdrop_us": {
+        "n": 15,
+        "min": 1514,
+        "median": 1643,
+        "mean": 1768.867,
+        "p95": 2370,
+        "max": 2370
+      },
+      "shapes_us": {
+        "n": 15,
+        "min": 1095,
+        "median": 1197,
+        "mean": 1282.4,
+        "p95": 1768,
+        "max": 1768
+      },
+      "ink_us": {
+        "n": 15,
+        "min": 128,
+        "median": 138,
+        "mean": 146.467,
+        "p95": 191,
+        "max": 191
+      },
+      "submit_us": {
+        "n": 15,
+        "min": 123,
+        "median": 148,
+        "mean": 159.133,
+        "p95": 229,
+        "max": 229
+      },
+      "uia_us": {
+        "n": 15,
+        "min": 17,
+        "median": 62,
+        "mean": 60.867,
+        "p95": 114,
+        "max": 114
+      },
+      "alloc_n": {
+        "n": 15,
+        "min": 29,
+        "median": 29,
+        "mean": 29.0,
+        "p95": 29,
+        "max": 29
+      },
+      "realloc_n": {
+        "n": 15,
+        "min": 14,
+        "median": 14,
+        "mean": 14.0,
+        "p95": 14,
+        "max": 14
+      },
+      "alloc_b": {
+        "n": 15,
+        "min": 8644,
+        "median": 8644,
+        "mean": 8644.0,
+        "p95": 8644,
+        "max": 8644
+      },
+      "upd_alloc": {
+        "n": 15,
+        "min": 15,
+        "median": 15,
+        "mean": 15.0,
+        "p95": 15,
+        "max": 15
+      },
+      "txt_alloc": {
+        "n": 15,
+        "min": 14,
+        "median": 14,
+        "mean": 14.0,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 15,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 15,
+        "min": 6,
+        "median": 6,
+        "mean": 6.0,
+        "p95": 6,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 15,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 15,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 15,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 15,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 15,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    }
+  },
+  "timer_ticks_compact_focus_only": {
+    "label": "Focus 144x36",
+    "ticks_observed": 15,
+    "elapsed_s": 14.704,
+    "cpu_s": 0.015625,
+    "cpu_pct": 0.0133,
+    "phases": {
+      "total_us": {
+        "n": 14,
+        "min": 917,
+        "median": 1158.5,
+        "mean": 1201.357,
+        "p95": 1877,
+        "max": 1877
+      },
+      "update_us": {
+        "n": 14,
+        "min": 19,
+        "median": 40.5,
+        "mean": 48.786,
+        "p95": 100,
+        "max": 100
+      },
+      "geo_us": {
+        "n": 14,
+        "min": 0,
+        "median": 1.0,
+        "mean": 1.429,
+        "p95": 4,
+        "max": 4
+      },
+      "surf_us": {
+        "n": 14,
+        "min": 135,
+        "median": 152.5,
+        "mean": 181.357,
+        "p95": 377,
+        "max": 377
+      },
+      "text_us": {
+        "n": 14,
+        "min": 244,
+        "median": 317.5,
+        "mean": 343.643,
+        "p95": 748,
+        "max": 748
+      },
+      "raster_us": {
+        "n": 14,
+        "min": 253,
+        "median": 309.0,
+        "mean": 322.0,
+        "p95": 393,
+        "max": 393
+      },
+      "backdrop_us": {
+        "n": 14,
+        "min": 155,
+        "median": 185.0,
+        "mean": 201.643,
+        "p95": 253,
+        "max": 253
+      },
+      "shapes_us": {
+        "n": 14,
+        "min": 59,
+        "median": 69.0,
+        "mean": 73.071,
+        "p95": 94,
+        "max": 94
+      },
+      "ink_us": {
+        "n": 14,
+        "min": 26,
+        "median": 30.0,
+        "mean": 31.0,
+        "p95": 36,
+        "max": 36
+      },
+      "submit_us": {
+        "n": 14,
+        "min": 99,
+        "median": 116.5,
+        "mean": 122.071,
+        "p95": 152,
+        "max": 152
+      },
+      "uia_us": {
+        "n": 14,
+        "min": 40,
+        "median": 64.0,
+        "mean": 75.571,
+        "p95": 189,
+        "max": 189
+      },
+      "alloc_n": {
+        "n": 14,
+        "min": 15,
+        "median": 15.0,
+        "mean": 15.0,
+        "p95": 15,
+        "max": 15
+      },
+      "realloc_n": {
+        "n": 14,
+        "min": 4,
+        "median": 4.0,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "alloc_b": {
+        "n": 14,
+        "min": 2921,
+        "median": 2921.0,
+        "mean": 2921.0,
+        "p95": 2921,
+        "max": 2921
+      },
+      "upd_alloc": {
+        "n": 14,
+        "min": 7,
+        "median": 7.0,
+        "mean": 7.0,
+        "p95": 7,
+        "max": 7
+      },
+      "txt_alloc": {
+        "n": 14,
+        "min": 4,
+        "median": 4.0,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "rst_alloc": {
+        "n": 14,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 14,
+        "min": 3,
+        "median": 3.0,
+        "mean": 3.0,
+        "p95": 3,
+        "max": 3
+      },
+      "gdi_pre": {
+        "n": 14,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 14,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 14,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 14,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 14,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    }
+  },
+  "track_changes_compact": {
+    "expanded": false,
+    "changes": 30,
+    "elapsed_s": 0.692,
+    "cpu_s": 0.078125,
+    "cpu_pct": 1.4116,
+    "all": {
+      "total_us": {
+        "n": 37,
+        "min": 1390,
+        "median": 1800,
+        "mean": 1876.135,
+        "p95": 2911,
+        "max": 2956
+      },
+      "update_us": {
+        "n": 37,
+        "min": 0,
+        "median": 19,
+        "mean": 73.514,
+        "p95": 251,
+        "max": 293
+      },
+      "geo_us": {
+        "n": 37,
+        "min": 0,
+        "median": 1,
+        "mean": 2.027,
+        "p95": 7,
+        "max": 8
+      },
+      "surf_us": {
+        "n": 37,
+        "min": 117,
+        "median": 165,
+        "mean": 213.865,
+        "p95": 420,
+        "max": 1240
+      },
+      "text_us": {
+        "n": 37,
+        "min": 298,
+        "median": 384,
+        "mean": 395.73,
+        "p95": 534,
+        "max": 547
+      },
+      "raster_us": {
+        "n": 37,
+        "min": 401,
+        "median": 511,
+        "mean": 526.162,
+        "p95": 688,
+        "max": 692
+      },
+      "backdrop_us": {
+        "n": 37,
+        "min": 212,
+        "median": 273,
+        "mean": 284.514,
+        "p95": 371,
+        "max": 393
+      },
+      "shapes_us": {
+        "n": 37,
+        "min": 125,
+        "median": 169,
+        "mean": 173.108,
+        "p95": 239,
+        "max": 252
+      },
+      "ink_us": {
+        "n": 37,
+        "min": 30,
+        "median": 40,
+        "mean": 42.676,
+        "p95": 61,
+        "max": 109
+      },
+      "submit_us": {
+        "n": 37,
+        "min": 99,
+        "median": 143,
+        "mean": 210.622,
+        "p95": 453,
+        "max": 557
+      },
+      "uia_us": {
+        "n": 37,
+        "min": 73,
+        "median": 251,
+        "mean": 337.189,
+        "p95": 839,
+        "max": 942
+      },
+      "alloc_n": {
+        "n": 37,
+        "min": 8,
+        "median": 20,
+        "mean": 17.946,
+        "p95": 22,
+        "max": 22
+      },
+      "realloc_n": {
+        "n": 37,
+        "min": 4,
+        "median": 4,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "alloc_b": {
+        "n": 37,
+        "min": 3336,
+        "median": 4698,
+        "mean": 32350.865,
+        "p95": 78442,
+        "max": 78442
+      },
+      "upd_alloc": {
+        "n": 37,
+        "min": 0,
+        "median": 10,
+        "mean": 8.324,
+        "p95": 12,
+        "max": 12
+      },
+      "txt_alloc": {
+        "n": 37,
+        "min": 3,
+        "median": 3,
+        "mean": 3.0,
+        "p95": 3,
+        "max": 3
+      },
+      "rst_alloc": {
+        "n": 37,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 37,
+        "min": 4,
+        "median": 6,
+        "mean": 5.622,
+        "p95": 6,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 37,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 37,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 37,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 37,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 37,
+        "min": 9,
+        "median": 9,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      }
+    },
+    "with_cover": {
+      "total_us": {
+        "n": 12,
+        "min": 1412,
+        "median": 1640.0,
+        "mean": 1654.75,
+        "p95": 1943,
+        "max": 1943
+      },
+      "update_us": {
+        "n": 12,
+        "min": 0,
+        "median": 131.5,
+        "mean": 131.083,
+        "p95": 251,
+        "max": 251
+      },
+      "geo_us": {
+        "n": 12,
+        "min": 0,
+        "median": 1.0,
+        "mean": 1.75,
+        "p95": 7,
+        "max": 7
+      },
+      "surf_us": {
+        "n": 12,
+        "min": 137,
+        "median": 148.5,
+        "mean": 153.917,
+        "p95": 188,
+        "max": 188
+      },
+      "text_us": {
+        "n": 12,
+        "min": 298,
+        "median": 345.5,
+        "mean": 352.417,
+        "p95": 431,
+        "max": 431
+      },
+      "raster_us": {
+        "n": 12,
+        "min": 401,
+        "median": 493.0,
+        "mean": 488.0,
+        "p95": 620,
+        "max": 620
+      },
+      "backdrop_us": {
+        "n": 12,
+        "min": 212,
+        "median": 263.5,
+        "mean": 270.75,
+        "p95": 371,
+        "max": 371
+      },
+      "shapes_us": {
+        "n": 12,
+        "min": 125,
+        "median": 156.5,
+        "mean": 152.5,
+        "p95": 175,
+        "max": 175
+      },
+      "ink_us": {
+        "n": 12,
+        "min": 30,
+        "median": 34.5,
+        "mean": 36.25,
+        "p95": 44,
+        "max": 44
+      },
+      "submit_us": {
+        "n": 12,
+        "min": 99,
+        "median": 119.0,
+        "mean": 155.417,
+        "p95": 374,
+        "max": 374
+      },
+      "uia_us": {
+        "n": 12,
+        "min": 121,
+        "median": 232.5,
+        "mean": 276.75,
+        "p95": 536,
+        "max": 536
+      },
+      "alloc_n": {
+        "n": 12,
+        "min": 8,
+        "median": 21.5,
+        "mean": 19.5,
+        "p95": 22,
+        "max": 22
+      },
+      "realloc_n": {
+        "n": 12,
+        "min": 4,
+        "median": 4.0,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "alloc_b": {
+        "n": 12,
+        "min": 3336,
+        "median": 78425.0,
+        "mean": 65905.667,
+        "p95": 78442,
+        "max": 78442
+      },
+      "upd_alloc": {
+        "n": 12,
+        "min": 0,
+        "median": 11.5,
+        "mean": 9.667,
+        "p95": 12,
+        "max": 12
+      },
+      "txt_alloc": {
+        "n": 12,
+        "min": 3,
+        "median": 3.0,
+        "mean": 3.0,
+        "p95": 3,
+        "max": 3
+      },
+      "rst_alloc": {
+        "n": 12,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 12,
+        "min": 4,
+        "median": 6.0,
+        "mean": 5.833,
+        "p95": 6,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 12,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 12,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 12,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 12,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 12,
+        "min": 9,
+        "median": 9.0,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      }
+    },
+    "placeholder": {
+      "total_us": {
+        "n": 10,
+        "min": 1390,
+        "median": 1600.0,
+        "mean": 1689.7,
+        "p95": 2066,
+        "max": 2066
+      },
+      "update_us": {
+        "n": 10,
+        "min": 11,
+        "median": 13.0,
+        "mean": 13.7,
+        "p95": 19,
+        "max": 19
+      },
+      "geo_us": {
+        "n": 10,
+        "min": 0,
+        "median": 0.5,
+        "mean": 0.6,
+        "p95": 2,
+        "max": 2
+      },
+      "surf_us": {
+        "n": 10,
+        "min": 136,
+        "median": 171.5,
+        "mean": 179.5,
+        "p95": 288,
+        "max": 288
+      },
+      "text_us": {
+        "n": 10,
+        "min": 311,
+        "median": 363.5,
+        "mean": 402.4,
+        "p95": 534,
+        "max": 534
+      },
+      "raster_us": {
+        "n": 10,
+        "min": 418,
+        "median": 511.0,
+        "mean": 543.4,
+        "p95": 651,
+        "max": 651
+      },
+      "backdrop_us": {
+        "n": 10,
+        "min": 224,
+        "median": 277.5,
+        "mean": 292.8,
+        "p95": 362,
+        "max": 362
+      },
+      "shapes_us": {
+        "n": 10,
+        "min": 143,
+        "median": 177.0,
+        "mean": 187.2,
+        "p95": 239,
+        "max": 239
+      },
+      "ink_us": {
+        "n": 10,
+        "min": 34,
+        "median": 41.5,
+        "mean": 42.4,
+        "p95": 51,
+        "max": 51
+      },
+      "submit_us": {
+        "n": 10,
+        "min": 99,
+        "median": 132.5,
+        "mean": 156.0,
+        "p95": 380,
+        "max": 380
+      },
+      "uia_us": {
+        "n": 10,
+        "min": 136,
+        "median": 289.0,
+        "mean": 298.9,
+        "p95": 497,
+        "max": 497
+      },
+      "alloc_n": {
+        "n": 10,
+        "min": 19,
+        "median": 20.0,
+        "mean": 19.8,
+        "p95": 20,
+        "max": 20
+      },
+      "realloc_n": {
+        "n": 10,
+        "min": 4,
+        "median": 4.0,
+        "mean": 4.0,
+        "p95": 4,
+        "max": 4
+      },
+      "alloc_b": {
+        "n": 10,
+        "min": 4338,
+        "median": 4698.0,
+        "mean": 4654.0,
+        "p95": 4698,
+        "max": 4698
+      },
+      "upd_alloc": {
+        "n": 10,
+        "min": 9,
+        "median": 10.0,
+        "mean": 9.8,
+        "p95": 10,
+        "max": 10
+      },
+      "txt_alloc": {
+        "n": 10,
+        "min": 3,
+        "median": 3.0,
+        "mean": 3.0,
+        "p95": 3,
+        "max": 3
+      },
+      "rst_alloc": {
+        "n": 10,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 10,
+        "min": 6,
+        "median": 6.0,
+        "mean": 6.0,
+        "p95": 6,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 10,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 10,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 10,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 10,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 10,
+        "min": 9,
+        "median": 9.0,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      }
+    }
+  },
+  "track_changes_expanded": {
+    "expanded": true,
+    "changes": 30,
+    "elapsed_s": 0.765,
+    "cpu_s": 0.140625,
+    "cpu_pct": 2.2983,
+    "all": {
+      "total_us": {
+        "n": 30,
+        "min": 3930,
+        "median": 4296.0,
+        "mean": 4438.633,
+        "p95": 5422,
+        "max": 5502
+      },
+      "update_us": {
+        "n": 30,
+        "min": 11,
+        "median": 72.0,
+        "mean": 92.2,
+        "p95": 215,
+        "max": 277
+      },
+      "geo_us": {
+        "n": 30,
+        "min": 0,
+        "median": 1.0,
+        "mean": 1.067,
+        "p95": 2,
+        "max": 2
+      },
+      "surf_us": {
+        "n": 30,
+        "min": 218,
+        "median": 254.0,
+        "mean": 257.467,
+        "p95": 308,
+        "max": 342
+      },
+      "text_us": {
+        "n": 30,
+        "min": 444,
+        "median": 535.0,
+        "mean": 551.833,
+        "p95": 692,
+        "max": 725
+      },
+      "raster_us": {
+        "n": 30,
+        "min": 2548,
+        "median": 2955.5,
+        "mean": 3046.933,
+        "p95": 3867,
+        "max": 3913
+      },
+      "backdrop_us": {
+        "n": 30,
+        "min": 1417,
+        "median": 1658.0,
+        "mean": 1698.733,
+        "p95": 2069,
+        "max": 2152
+      },
+      "shapes_us": {
+        "n": 30,
+        "min": 957,
+        "median": 1110.0,
+        "mean": 1149.833,
+        "p95": 1530,
+        "max": 1543
+      },
+      "ink_us": {
+        "n": 30,
+        "min": 89,
+        "median": 121.0,
+        "mean": 124.9,
+        "p95": 175,
+        "max": 182
+      },
+      "submit_us": {
+        "n": 30,
+        "min": 101,
+        "median": 133.5,
+        "mean": 148.1,
+        "p95": 221,
+        "max": 328
+      },
+      "uia_us": {
+        "n": 30,
+        "min": 116,
+        "median": 202.5,
+        "mean": 238.633,
+        "p95": 486,
+        "max": 511
+      },
+      "alloc_n": {
+        "n": 30,
+        "min": 25,
+        "median": 28.5,
+        "mean": 28.333,
+        "p95": 31,
+        "max": 31
+      },
+      "realloc_n": {
+        "n": 30,
+        "min": 9,
+        "median": 11.0,
+        "mean": 10.333,
+        "p95": 11,
+        "max": 11
+      },
+      "alloc_b": {
+        "n": 30,
+        "min": 7746,
+        "median": 44714.0,
+        "mean": 44718.333,
+        "p95": 81682,
+        "max": 81682
+      },
+      "upd_alloc": {
+        "n": 30,
+        "min": 12,
+        "median": 14.0,
+        "mean": 14.0,
+        "p95": 16,
+        "max": 16
+      },
+      "txt_alloc": {
+        "n": 30,
+        "min": 9,
+        "median": 12.0,
+        "mean": 11.0,
+        "p95": 12,
+        "max": 12
+      },
+      "rst_alloc": {
+        "n": 30,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 30,
+        "min": 7,
+        "median": 7.0,
+        "mean": 7.0,
+        "p95": 7,
+        "max": 7
+      },
+      "gdi_pre": {
+        "n": 30,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 30,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 30,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 30,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 30,
+        "min": 9,
+        "median": 9.0,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      }
+    },
+    "with_cover": {
+      "total_us": {
+        "n": 12,
+        "min": 3930,
+        "median": 4315.0,
+        "mean": 4495.833,
+        "p95": 5502,
+        "max": 5502
+      },
+      "update_us": {
+        "n": 12,
+        "min": 117,
+        "median": 169.0,
+        "mean": 177.25,
+        "p95": 277,
+        "max": 277
+      },
+      "geo_us": {
+        "n": 12,
+        "min": 0,
+        "median": 1.0,
+        "mean": 1.083,
+        "p95": 2,
+        "max": 2
+      },
+      "surf_us": {
+        "n": 12,
+        "min": 218,
+        "median": 243.5,
+        "mean": 248.25,
+        "p95": 296,
+        "max": 296
+      },
+      "text_us": {
+        "n": 12,
+        "min": 444,
+        "median": 535.5,
+        "mean": 546.25,
+        "p95": 670,
+        "max": 670
+      },
+      "raster_us": {
+        "n": 12,
+        "min": 2548,
+        "median": 2955.5,
+        "mean": 3077.167,
+        "p95": 3913,
+        "max": 3913
+      },
+      "backdrop_us": {
+        "n": 12,
+        "min": 1417,
+        "median": 1658.0,
+        "mean": 1707.75,
+        "p95": 2152,
+        "max": 2152
+      },
+      "shapes_us": {
+        "n": 12,
+        "min": 957,
+        "median": 1089.0,
+        "mean": 1163.75,
+        "p95": 1543,
+        "max": 1543
+      },
+      "ink_us": {
+        "n": 12,
+        "min": 94,
+        "median": 124.0,
+        "mean": 125.5,
+        "p95": 182,
+        "max": 182
+      },
+      "submit_us": {
+        "n": 12,
+        "min": 119,
+        "median": 133.5,
+        "mean": 139.917,
+        "p95": 182,
+        "max": 182
+      },
+      "uia_us": {
+        "n": 12,
+        "min": 116,
+        "median": 192.0,
+        "mean": 201.167,
+        "p95": 397,
+        "max": 397
+      },
+      "alloc_n": {
+        "n": 12,
+        "min": 27,
+        "median": 30.0,
+        "mean": 29.417,
+        "p95": 31,
+        "max": 31
+      },
+      "realloc_n": {
+        "n": 12,
+        "min": 9,
+        "median": 11.0,
+        "mean": 10.333,
+        "p95": 11,
+        "max": 11
+      },
+      "alloc_b": {
+        "n": 12,
+        "min": 81490,
+        "median": 81599.0,
+        "mean": 81597.25,
+        "p95": 81682,
+        "max": 81682
+      },
+      "upd_alloc": {
+        "n": 12,
+        "min": 14,
+        "median": 15.0,
+        "mean": 15.083,
+        "p95": 16,
+        "max": 16
+      },
+      "txt_alloc": {
+        "n": 12,
+        "min": 9,
+        "median": 12.0,
+        "mean": 11.0,
+        "p95": 12,
+        "max": 12
+      },
+      "rst_alloc": {
+        "n": 12,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 12,
+        "min": 7,
+        "median": 7.0,
+        "mean": 7.0,
+        "p95": 7,
+        "max": 7
+      },
+      "gdi_pre": {
+        "n": 12,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 12,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 12,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 12,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 12,
+        "min": 9,
+        "median": 9.0,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      }
+    },
+    "placeholder": {
+      "total_us": {
+        "n": 13,
+        "min": 3997,
+        "median": 4136,
+        "mean": 4256.308,
+        "p95": 5316,
+        "max": 5316
+      },
+      "update_us": {
+        "n": 13,
+        "min": 11,
+        "median": 12,
+        "mean": 15.077,
+        "p95": 27,
+        "max": 27
+      },
+      "geo_us": {
+        "n": 13,
+        "min": 0,
+        "median": 1,
+        "mean": 1.077,
+        "p95": 2,
+        "max": 2
+      },
+      "surf_us": {
+        "n": 13,
+        "min": 219,
+        "median": 254,
+        "mean": 257.923,
+        "p95": 342,
+        "max": 342
+      },
+      "text_us": {
+        "n": 13,
+        "min": 455,
+        "median": 533,
+        "mean": 543.154,
+        "p95": 656,
+        "max": 656
+      },
+      "raster_us": {
+        "n": 13,
+        "min": 2731,
+        "median": 2934,
+        "mean": 2979.308,
+        "p95": 3546,
+        "max": 3546
+      },
+      "backdrop_us": {
+        "n": 13,
+        "min": 1573,
+        "median": 1643,
+        "mean": 1664.923,
+        "p95": 1807,
+        "max": 1807
+      },
+      "shapes_us": {
+        "n": 13,
+        "min": 982,
+        "median": 1110,
+        "mean": 1127.692,
+        "p95": 1499,
+        "max": 1499
+      },
+      "ink_us": {
+        "n": 13,
+        "min": 89,
+        "median": 121,
+        "mean": 119.462,
+        "p95": 168,
+        "max": 168
+      },
+      "submit_us": {
+        "n": 13,
+        "min": 101,
+        "median": 131,
+        "mean": 137.231,
+        "p95": 221,
+        "max": 221
+      },
+      "uia_us": {
+        "n": 13,
+        "min": 145,
+        "median": 203,
+        "mean": 225.615,
+        "p95": 486,
+        "max": 486
+      },
+      "alloc_n": {
+        "n": 13,
+        "min": 25,
+        "median": 28,
+        "mean": 27.462,
+        "p95": 29,
+        "max": 29
+      },
+      "realloc_n": {
+        "n": 13,
+        "min": 9,
+        "median": 11,
+        "mean": 10.385,
+        "p95": 11,
+        "max": 11
+      },
+      "alloc_b": {
+        "n": 13,
+        "min": 7746,
+        "median": 7855,
+        "mean": 7853.385,
+        "p95": 7938,
+        "max": 7938
+      },
+      "upd_alloc": {
+        "n": 13,
+        "min": 12,
+        "median": 13,
+        "mean": 13.077,
+        "p95": 14,
+        "max": 14
+      },
+      "txt_alloc": {
+        "n": 13,
+        "min": 9,
+        "median": 12,
+        "mean": 11.077,
+        "p95": 12,
+        "max": 12
+      },
+      "rst_alloc": {
+        "n": 13,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 13,
+        "min": 7,
+        "median": 7,
+        "mean": 7.0,
+        "p95": 7,
+        "max": 7
+      },
+      "gdi_pre": {
+        "n": 13,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 13,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 13,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 13,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 13,
+        "min": 9,
+        "median": 9,
+        "mean": 9.0,
+        "p95": 9,
+        "max": 9
+      }
+    }
+  },
+  "reversals_10pct_22ms": {
+    "delay_ms": 22,
+    "cycles": 10,
+    "mid_anim_reversals": 10,
+    "motion": {
+      "intervals": 172,
+      "median_ms": 12.46,
+      "mean_ms": 12.231,
+      "p95_ms": 14.777,
+      "max_ms": 37.068,
+      "over_16_7_ms": 6,
+      "over_33_ms": 1
+    },
+    "phases": {
+      "total_us": {
+        "n": 180,
+        "min": 1407,
+        "median": 2167.0,
+        "mean": 2525.228,
+        "p95": 4610,
+        "max": 10405
+      },
+      "update_us": {
+        "n": 180,
+        "min": 0,
+        "median": 0.0,
+        "mean": 16.117,
+        "p95": 133,
+        "max": 418
+      },
+      "geo_us": {
+        "n": 180,
+        "min": 1,
+        "median": 8.0,
+        "mean": 8.844,
+        "p95": 16,
+        "max": 57
+      },
+      "surf_us": {
+        "n": 180,
+        "min": 111,
+        "median": 206.0,
+        "mean": 262.45,
+        "p95": 487,
+        "max": 2667
+      },
+      "text_us": {
+        "n": 180,
+        "min": 394,
+        "median": 696.0,
+        "mean": 877.433,
+        "p95": 1391,
+        "max": 9087
+      },
+      "raster_us": {
+        "n": 180,
+        "min": 452,
+        "median": 697.5,
+        "mean": 775.056,
+        "p95": 1103,
+        "max": 5247
+      },
+      "backdrop_us": {
+        "n": 180,
+        "min": 274,
+        "median": 413.5,
+        "mean": 452.661,
+        "p95": 682,
+        "max": 4909
+      },
+      "shapes_us": {
+        "n": 180,
+        "min": 130,
+        "median": 217.0,
+        "mean": 227.144,
+        "p95": 323,
+        "max": 773
+      },
+      "ink_us": {
+        "n": 180,
+        "min": 13,
+        "median": 47.5,
+        "mean": 46.0,
+        "p95": 83,
+        "max": 229
+      },
+      "submit_us": {
+        "n": 180,
+        "min": 65,
+        "median": 173.5,
+        "mean": 273.2,
+        "p95": 610,
+        "max": 3742
+      },
+      "uia_us": {
+        "n": 180,
+        "min": 12,
+        "median": 109.5,
+        "mean": 167.017,
+        "p95": 482,
+        "max": 1353
+      },
+      "alloc_n": {
+        "n": 180,
+        "min": 10,
+        "median": 14.0,
+        "mean": 14.7,
+        "p95": 35,
+        "max": 35
+      },
+      "realloc_n": {
+        "n": 180,
+        "min": 5,
+        "median": 5.0,
+        "mean": 8.144,
+        "p95": 12,
+        "max": 12
+      },
+      "alloc_b": {
+        "n": 180,
+        "min": 4436,
+        "median": 5091.5,
+        "mean": 5276.067,
+        "p95": 7031,
+        "max": 7379
+      },
+      "upd_alloc": {
+        "n": 180,
+        "min": 0,
+        "median": 0.0,
+        "mean": 1.989,
+        "p95": 17,
+        "max": 17
+      },
+      "txt_alloc": {
+        "n": 180,
+        "min": 5,
+        "median": 5.0,
+        "mean": 8.9,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 180,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 180,
+        "min": 4,
+        "median": 4.0,
+        "mean": 5.089,
+        "p95": 8,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 180,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 180,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 180,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 180,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 180,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "sample_jumps": [
+      {
+        "before_w": 243,
+        "before_h": 37,
+        "at_rev_w": 247,
+        "at_rev_h": 40
+      },
+      {
+        "before_w": 265,
+        "before_h": 37,
+        "at_rev_w": 265,
+        "at_rev_h": 37
+      },
+      {
+        "before_w": 265,
+        "before_h": 37,
+        "at_rev_w": 265,
+        "at_rev_h": 37
+      },
+      {
+        "before_w": 265,
+        "before_h": 37,
+        "at_rev_w": 265,
+        "at_rev_h": 37
+      },
+      {
+        "before_w": 266,
+        "before_h": 38,
+        "at_rev_w": 266,
+        "at_rev_h": 38
+      }
+    ]
+  },
+  "reversals_50pct_90ms": {
+    "delay_ms": 90,
+    "cycles": 10,
+    "mid_anim_reversals": 10,
+    "motion": {
+      "intervals": 216,
+      "median_ms": 13.095,
+      "mean_ms": 12.794,
+      "p95_ms": 14.94,
+      "max_ms": 26.877,
+      "over_16_7_ms": 5,
+      "over_33_ms": 0
+    },
+    "phases": {
+      "total_us": {
+        "n": 225,
+        "min": 1550,
+        "median": 2710,
+        "mean": 3023.804,
+        "p95": 4308,
+        "max": 16511
+      },
+      "update_us": {
+        "n": 225,
+        "min": 0,
+        "median": 0,
+        "mean": 9.996,
+        "p95": 89,
+        "max": 279
+      },
+      "geo_us": {
+        "n": 225,
+        "min": 1,
+        "median": 9,
+        "mean": 9.084,
+        "p95": 17,
+        "max": 39
+      },
+      "surf_us": {
+        "n": 225,
+        "min": 133,
+        "median": 231,
+        "mean": 269.684,
+        "p95": 541,
+        "max": 1198
+      },
+      "text_us": {
+        "n": 225,
+        "min": 416,
+        "median": 726,
+        "mean": 960.618,
+        "p95": 1304,
+        "max": 14226
+      },
+      "raster_us": {
+        "n": 225,
+        "min": 547,
+        "median": 1042,
+        "mean": 1116.32,
+        "p95": 1859,
+        "max": 2362
+      },
+      "backdrop_us": {
+        "n": 225,
+        "min": 280,
+        "median": 631,
+        "mean": 655.018,
+        "p95": 1096,
+        "max": 1332
+      },
+      "shapes_us": {
+        "n": 225,
+        "min": 181,
+        "median": 290,
+        "mean": 339.329,
+        "p95": 647,
+        "max": 1042
+      },
+      "ink_us": {
+        "n": 225,
+        "min": 37,
+        "median": 60,
+        "mean": 61.227,
+        "p95": 84,
+        "max": 225
+      },
+      "submit_us": {
+        "n": 225,
+        "min": 88,
+        "median": 397,
+        "mean": 397.24,
+        "p95": 609,
+        "max": 1052
+      },
+      "uia_us": {
+        "n": 225,
+        "min": 11,
+        "median": 106,
+        "mean": 133.467,
+        "p95": 289,
+        "max": 1076
+      },
+      "alloc_n": {
+        "n": 225,
+        "min": 10,
+        "median": 10,
+        "mean": 13.653,
+        "p95": 25,
+        "max": 35
+      },
+      "realloc_n": {
+        "n": 225,
+        "min": 5,
+        "median": 5,
+        "mean": 7.391,
+        "p95": 12,
+        "max": 12
+      },
+      "alloc_b": {
+        "n": 225,
+        "min": 4748,
+        "median": 5204,
+        "mean": 5495.058,
+        "p95": 6455,
+        "max": 8063
+      },
+      "upd_alloc": {
+        "n": 225,
+        "min": 0,
+        "median": 0,
+        "mean": 1.591,
+        "p95": 17,
+        "max": 17
+      },
+      "txt_alloc": {
+        "n": 225,
+        "min": 5,
+        "median": 5,
+        "mean": 7.96,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 225,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 225,
+        "min": 4,
+        "median": 4,
+        "mean": 4.836,
+        "p95": 6,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 225,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 225,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 225,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 225,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 225,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "sample_jumps": [
+      {
+        "before_w": 313,
+        "before_h": 85,
+        "at_rev_w": 313,
+        "at_rev_h": 85
+      },
+      {
+        "before_w": 304,
+        "before_h": 76,
+        "at_rev_w": 316,
+        "at_rev_h": 88
+      },
+      {
+        "before_w": 315,
+        "before_h": 87,
+        "at_rev_w": 315,
+        "at_rev_h": 87
+      },
+      {
+        "before_w": 306,
+        "before_h": 78,
+        "at_rev_w": 318,
+        "at_rev_h": 90
+      },
+      {
+        "before_w": 316,
+        "before_h": 88,
+        "at_rev_w": 316,
+        "at_rev_h": 88
+      }
+    ]
+  },
+  "reversals_90pct_155ms": {
+    "delay_ms": 155,
+    "cycles": 10,
+    "mid_anim_reversals": 10,
+    "motion": {
+      "intervals": 261,
+      "median_ms": 13.209,
+      "mean_ms": 13.096,
+      "p95_ms": 15.947,
+      "max_ms": 18.702,
+      "over_16_7_ms": 3,
+      "over_33_ms": 0
+    },
+    "phases": {
+      "total_us": {
+        "n": 269,
+        "min": 1410,
+        "median": 2958,
+        "mean": 3295.442,
+        "p95": 5697,
+        "max": 9551
+      },
+      "update_us": {
+        "n": 269,
+        "min": 0,
+        "median": 0,
+        "mean": 8.978,
+        "p95": 98,
+        "max": 186
+      },
+      "geo_us": {
+        "n": 269,
+        "min": 1,
+        "median": 8,
+        "mean": 9.115,
+        "p95": 16,
+        "max": 59
+      },
+      "surf_us": {
+        "n": 269,
+        "min": 141,
+        "median": 244,
+        "mean": 269.513,
+        "p95": 460,
+        "max": 1523
+      },
+      "text_us": {
+        "n": 269,
+        "min": 411,
+        "median": 703,
+        "mean": 744.963,
+        "p95": 1183,
+        "max": 3454
+      },
+      "raster_us": {
+        "n": 269,
+        "min": 543,
+        "median": 1264,
+        "mean": 1617.234,
+        "p95": 3468,
+        "max": 5544
+      },
+      "backdrop_us": {
+        "n": 269,
+        "min": 276,
+        "median": 815,
+        "mean": 924.784,
+        "p95": 1909,
+        "max": 3210
+      },
+      "shapes_us": {
+        "n": 269,
+        "min": 176,
+        "median": 293,
+        "mean": 540.68,
+        "p95": 1339,
+        "max": 1946
+      },
+      "ink_us": {
+        "n": 269,
+        "min": 42,
+        "median": 67,
+        "mean": 82.223,
+        "p95": 161,
+        "max": 468
+      },
+      "submit_us": {
+        "n": 269,
+        "min": 94,
+        "median": 414,
+        "mean": 418.171,
+        "p95": 675,
+        "max": 1284
+      },
+      "uia_us": {
+        "n": 269,
+        "min": 11,
+        "median": 94,
+        "mean": 117.182,
+        "p95": 300,
+        "max": 746
+      },
+      "alloc_n": {
+        "n": 269,
+        "min": 10,
+        "median": 10,
+        "mean": 13.929,
+        "p95": 25,
+        "max": 33
+      },
+      "realloc_n": {
+        "n": 269,
+        "min": 5,
+        "median": 5,
+        "mean": 7.97,
+        "p95": 12,
+        "max": 12
+      },
+      "alloc_b": {
+        "n": 269,
+        "min": 4748,
+        "median": 5528,
+        "mean": 5874.974,
+        "p95": 7027,
+        "max": 8683
+      },
+      "upd_alloc": {
+        "n": 269,
+        "min": 0,
+        "median": 0,
+        "mean": 1.387,
+        "p95": 17,
+        "max": 17
+      },
+      "txt_alloc": {
+        "n": 269,
+        "min": 5,
+        "median": 5,
+        "mean": 8.714,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 269,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 269,
+        "min": 4,
+        "median": 4,
+        "mean": 4.974,
+        "p95": 6,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 269,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 269,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 269,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 269,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 269,
+        "min": 10,
+        "median": 10,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "sample_jumps": [
+      {
+        "before_w": 360,
+        "before_h": 132,
+        "at_rev_w": 360,
+        "at_rev_h": 132
+      },
+      {
+        "before_w": 359,
+        "before_h": 131,
+        "at_rev_w": 359,
+        "at_rev_h": 131
+      },
+      {
+        "before_w": 356,
+        "before_h": 128,
+        "at_rev_w": 365,
+        "at_rev_h": 137
+      },
+      {
+        "before_w": 354,
+        "before_h": 126,
+        "at_rev_w": 364,
+        "at_rev_h": 136
+      },
+      {
+        "before_w": 360,
+        "before_h": 132,
+        "at_rev_w": 360,
+        "at_rev_h": 132
+      }
+    ]
+  },
+  "track_during_resize": {
+    "cycles": 10,
+    "motion": {
+      "intervals": 289,
+      "median_ms": 13.277,
+      "mean_ms": 13.474,
+      "p95_ms": 16.199,
+      "max_ms": 67.603,
+      "over_16_7_ms": 11,
+      "over_33_ms": 1
+    },
+    "phases": {
+      "total_us": {
+        "n": 296,
+        "min": 1554,
+        "median": 3413.0,
+        "mean": 3853.601,
+        "p95": 6174,
+        "max": 54043
+      },
+      "update_us": {
+        "n": 296,
+        "min": 0,
+        "median": 0.0,
+        "mean": 17.882,
+        "p95": 113,
+        "max": 770
+      },
+      "geo_us": {
+        "n": 296,
+        "min": 0,
+        "median": 8.0,
+        "mean": 9.669,
+        "p95": 21,
+        "max": 142
+      },
+      "surf_us": {
+        "n": 296,
+        "min": 140,
+        "median": 251.5,
+        "mean": 331.831,
+        "p95": 550,
+        "max": 7247
+      },
+      "text_us": {
+        "n": 296,
+        "min": 360,
+        "median": 725.0,
+        "mean": 862.088,
+        "p95": 1530,
+        "max": 11864
+      },
+      "raster_us": {
+        "n": 296,
+        "min": 561,
+        "median": 1492.0,
+        "mean": 1920.703,
+        "p95": 3631,
+        "max": 31709
+      },
+      "backdrop_us": {
+        "n": 296,
+        "min": 289,
+        "median": 903.5,
+        "mean": 1105.003,
+        "p95": 2030,
+        "max": 23665
+      },
+      "shapes_us": {
+        "n": 296,
+        "min": 181,
+        "median": 344.5,
+        "mean": 653.72,
+        "p95": 1482,
+        "max": 7266
+      },
+      "ink_us": {
+        "n": 296,
+        "min": 42,
+        "median": 72.5,
+        "mean": 92.635,
+        "p95": 178,
+        "max": 860
+      },
+      "submit_us": {
+        "n": 296,
+        "min": 92,
+        "median": 416.0,
+        "mean": 439.696,
+        "p95": 691,
+        "max": 3099
+      },
+      "uia_us": {
+        "n": 296,
+        "min": 9,
+        "median": 95.0,
+        "mean": 128.385,
+        "p95": 308,
+        "max": 905
+      },
+      "alloc_n": {
+        "n": 296,
+        "min": 10,
+        "median": 16.0,
+        "mean": 14.757,
+        "p95": 28,
+        "max": 33
+      },
+      "realloc_n": {
+        "n": 296,
+        "min": 5,
+        "median": 7.0,
+        "mean": 8.436,
+        "p95": 12,
+        "max": 14
+      },
+      "alloc_b": {
+        "n": 296,
+        "min": 4748,
+        "median": 6343.0,
+        "mean": 7328.132,
+        "p95": 8791,
+        "max": 80891
+      },
+      "upd_alloc": {
+        "n": 296,
+        "min": 0,
+        "median": 0.0,
+        "mean": 1.953,
+        "p95": 17,
+        "max": 20
+      },
+      "txt_alloc": {
+        "n": 296,
+        "min": 5,
+        "median": 5.0,
+        "mean": 9.226,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 296,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 296,
+        "min": 4,
+        "median": 6.0,
+        "mean": 5.074,
+        "p95": 6,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 296,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 296,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 296,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 296,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 296,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    }
+  },
+  "dpi_comparison_media_focus": {
+    "96": {
+      "cycles": 15,
+      "elapsed_s": 6.599,
+      "cpu_s": 1.09375,
+      "cpu_pct": 2.0719,
+      "motion": {
+        "intervals": 425,
+        "median_ms": 13.112,
+        "mean_ms": 13.078,
+        "p95_ms": 14.72,
+        "max_ms": 18.167,
+        "over_16_7_ms": 2,
+        "over_33_ms": 0
+      },
+      "phases": {
+        "total_us": {
+          "n": 452,
+          "min": 1220,
+          "median": 2704.5,
+          "mean": 2778.296,
+          "p95": 4272,
+          "max": 15898
+        },
+        "update_us": {
+          "n": 452,
+          "min": 0,
+          "median": 0.0,
+          "mean": 7.524,
+          "p95": 90,
+          "max": 191
+        },
+        "geo_us": {
+          "n": 452,
+          "min": 1,
+          "median": 8.0,
+          "mean": 9.334,
+          "p95": 16,
+          "max": 154
+        },
+        "surf_us": {
+          "n": 452,
+          "min": 120,
+          "median": 220.5,
+          "mean": 243.803,
+          "p95": 415,
+          "max": 1850
+        },
+        "text_us": {
+          "n": 452,
+          "min": 400,
+          "median": 703.5,
+          "mean": 710.053,
+          "p95": 1122,
+          "max": 1907
+        },
+        "raster_us": {
+          "n": 452,
+          "min": 355,
+          "median": 969.5,
+          "mean": 1143.582,
+          "p95": 2258,
+          "max": 3213
+        },
+        "backdrop_us": {
+          "n": 452,
+          "min": 177,
+          "median": 595.0,
+          "mean": 635.611,
+          "p95": 1250,
+          "max": 1869
+        },
+        "shapes_us": {
+          "n": 452,
+          "min": 128,
+          "median": 226.5,
+          "mean": 398.646,
+          "p95": 886,
+          "max": 1117
+        },
+        "ink_us": {
+          "n": 452,
+          "min": 29,
+          "median": 52.0,
+          "mean": 61.192,
+          "p95": 111,
+          "max": 270
+        },
+        "submit_us": {
+          "n": 452,
+          "min": 93,
+          "median": 378.0,
+          "mean": 385.571,
+          "p95": 591,
+          "max": 1128
+        },
+        "uia_us": {
+          "n": 452,
+          "min": 10,
+          "median": 96.0,
+          "mean": 126.117,
+          "p95": 319,
+          "max": 802
+        },
+        "alloc_n": {
+          "n": 452,
+          "min": 10,
+          "median": 16.0,
+          "mean": 14.153,
+          "p95": 25,
+          "max": 33
+        },
+        "realloc_n": {
+          "n": 452,
+          "min": 5,
+          "median": 7.0,
+          "mean": 8.389,
+          "p95": 12,
+          "max": 14
+        },
+        "alloc_b": {
+          "n": 452,
+          "min": 3956,
+          "median": 5416.0,
+          "mean": 5072.555,
+          "p95": 6031,
+          "max": 7675
+        },
+        "upd_alloc": {
+          "n": 452,
+          "min": 0,
+          "median": 0.0,
+          "mean": 1.254,
+          "p95": 17,
+          "max": 17
+        },
+        "txt_alloc": {
+          "n": 452,
+          "min": 5,
+          "median": 5.0,
+          "mean": 9.261,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 452,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 452,
+          "min": 4,
+          "median": 6.0,
+          "mean": 5.08,
+          "p95": 6,
+          "max": 8
+        },
+        "gdi_pre": {
+          "n": 452,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 452,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 452,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 452,
+          "min": 8,
+          "median": 8.0,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 452,
+          "min": 10,
+          "median": 10.0,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "anim_phases": {
+        "total_us": {
+          "n": 417,
+          "min": 1387,
+          "median": 2713,
+          "mean": 2762.729,
+          "p95": 4259,
+          "max": 5940
+        },
+        "update_us": {
+          "n": 417,
+          "min": 0,
+          "median": 0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "geo_us": {
+          "n": 417,
+          "min": 3,
+          "median": 8,
+          "mean": 9.918,
+          "p95": 18,
+          "max": 154
+        },
+        "surf_us": {
+          "n": 417,
+          "min": 128,
+          "median": 223,
+          "mean": 245.432,
+          "p95": 417,
+          "max": 1850
+        },
+        "text_us": {
+          "n": 417,
+          "min": 407,
+          "median": 705,
+          "mean": 711.106,
+          "p95": 1137,
+          "max": 1907
+        },
+        "raster_us": {
+          "n": 417,
+          "min": 361,
+          "median": 956,
+          "mean": 1131.787,
+          "p95": 2228,
+          "max": 3007
+        },
+        "backdrop_us": {
+          "n": 417,
+          "min": 180,
+          "median": 594,
+          "mean": 630.83,
+          "p95": 1230,
+          "max": 1672
+        },
+        "shapes_us": {
+          "n": 417,
+          "min": 128,
+          "median": 226,
+          "mean": 392.321,
+          "p95": 873,
+          "max": 1117
+        },
+        "ink_us": {
+          "n": 417,
+          "min": 29,
+          "median": 52,
+          "mean": 60.405,
+          "p95": 110,
+          "max": 270
+        },
+        "submit_us": {
+          "n": 417,
+          "min": 115,
+          "median": 383,
+          "mean": 406.329,
+          "p95": 599,
+          "max": 1128
+        },
+        "uia_us": {
+          "n": 417,
+          "min": 10,
+          "median": 97,
+          "mean": 129.453,
+          "p95": 348,
+          "max": 802
+        },
+        "alloc_n": {
+          "n": 417,
+          "min": 10,
+          "median": 12,
+          "mean": 12.964,
+          "p95": 16,
+          "max": 18
+        },
+        "realloc_n": {
+          "n": 417,
+          "min": 5,
+          "median": 5,
+          "mean": 8.29,
+          "p95": 12,
+          "max": 12
+        },
+        "alloc_b": {
+          "n": 417,
+          "min": 3956,
+          "median": 4620,
+          "mean": 4954.523,
+          "p95": 6031,
+          "max": 6031
+        },
+        "upd_alloc": {
+          "n": 417,
+          "min": 0,
+          "median": 0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "txt_alloc": {
+          "n": 417,
+          "min": 5,
+          "median": 5,
+          "mean": 9.23,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 417,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 417,
+          "min": 4,
+          "median": 6,
+          "mean": 5.084,
+          "p95": 6,
+          "max": 8
+        },
+        "gdi_pre": {
+          "n": 417,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 417,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 417,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 417,
+          "min": 8,
+          "median": 8,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 417,
+          "min": 10,
+          "median": 10,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "settled_expanded_phases": {
+        "total_us": {
+          "n": 14,
+          "min": 2993,
+          "median": 3571.0,
+          "mean": 3632.357,
+          "p95": 4695,
+          "max": 4695
+        },
+        "update_us": {
+          "n": 14,
+          "min": 0,
+          "median": 0.0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "geo_us": {
+          "n": 14,
+          "min": 6,
+          "median": 8.0,
+          "mean": 9.071,
+          "p95": 16,
+          "max": 16
+        },
+        "surf_us": {
+          "n": 14,
+          "min": 184,
+          "median": 258.0,
+          "mean": 276.786,
+          "p95": 558,
+          "max": 558
+        },
+        "text_us": {
+          "n": 14,
+          "min": 638,
+          "median": 819.5,
+          "mean": 924.786,
+          "p95": 1907,
+          "max": 1907
+        },
+        "raster_us": {
+          "n": 14,
+          "min": 1786,
+          "median": 1940.5,
+          "mean": 1967.357,
+          "p95": 2520,
+          "max": 2520
+        },
+        "backdrop_us": {
+          "n": 14,
+          "min": 928,
+          "median": 1025.5,
+          "mean": 1045.0,
+          "p95": 1375,
+          "max": 1375
+        },
+        "shapes_us": {
+          "n": 14,
+          "min": 701,
+          "median": 727.5,
+          "mean": 751.571,
+          "p95": 944,
+          "max": 944
+        },
+        "ink_us": {
+          "n": 14,
+          "min": 84,
+          "median": 92.0,
+          "mean": 93.786,
+          "p95": 111,
+          "max": 111
+        },
+        "submit_us": {
+          "n": 14,
+          "min": 115,
+          "median": 182.0,
+          "mean": 259.286,
+          "p95": 514,
+          "max": 514
+        },
+        "uia_us": {
+          "n": 14,
+          "min": 11,
+          "median": 75.5,
+          "mean": 83.0,
+          "p95": 178,
+          "max": 178
+        },
+        "alloc_n": {
+          "n": 14,
+          "min": 16,
+          "median": 16.0,
+          "mean": 16.0,
+          "p95": 16,
+          "max": 16
+        },
+        "realloc_n": {
+          "n": 14,
+          "min": 12,
+          "median": 12.0,
+          "mean": 12.0,
+          "p95": 12,
+          "max": 12
+        },
+        "alloc_b": {
+          "n": 14,
+          "min": 6031,
+          "median": 6031.0,
+          "mean": 6031.0,
+          "p95": 6031,
+          "max": 6031
+        },
+        "upd_alloc": {
+          "n": 14,
+          "min": 0,
+          "median": 0.0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "txt_alloc": {
+          "n": 14,
+          "min": 14,
+          "median": 14.0,
+          "mean": 14.0,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 14,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 14,
+          "min": 6,
+          "median": 6.0,
+          "mean": 6.0,
+          "p95": 6,
+          "max": 6
+        },
+        "gdi_pre": {
+          "n": 14,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 14,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 14,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 14,
+          "min": 8,
+          "median": 8.0,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 14,
+          "min": 10,
+          "median": 10.0,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "settled_compact_phases": {
+        "total_us": {
+          "n": 13,
+          "min": 1387,
+          "median": 1706,
+          "mean": 1811.077,
+          "p95": 2614,
+          "max": 2614
+        },
+        "update_us": {
+          "n": 13,
+          "min": 0,
+          "median": 0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "geo_us": {
+          "n": 13,
+          "min": 5,
+          "median": 7,
+          "mean": 9.077,
+          "p95": 34,
+          "max": 34
+        },
+        "surf_us": {
+          "n": 13,
+          "min": 141,
+          "median": 166,
+          "mean": 187.308,
+          "p95": 314,
+          "max": 314
+        },
+        "text_us": {
+          "n": 13,
+          "min": 407,
+          "median": 526,
+          "mean": 532.538,
+          "p95": 727,
+          "max": 727
+        },
+        "raster_us": {
+          "n": 13,
+          "min": 362,
+          "median": 495,
+          "mean": 489.692,
+          "p95": 705,
+          "max": 705
+        },
+        "backdrop_us": {
+          "n": 13,
+          "min": 181,
+          "median": 216,
+          "mean": 245.538,
+          "p95": 366,
+          "max": 366
+        },
+        "shapes_us": {
+          "n": 13,
+          "min": 128,
+          "median": 171,
+          "mean": 177.231,
+          "p95": 232,
+          "max": 232
+        },
+        "ink_us": {
+          "n": 13,
+          "min": 31,
+          "median": 38,
+          "mean": 41.615,
+          "p95": 85,
+          "max": 85
+        },
+        "submit_us": {
+          "n": 13,
+          "min": 117,
+          "median": 308,
+          "mean": 335.615,
+          "p95": 628,
+          "max": 628
+        },
+        "uia_us": {
+          "n": 13,
+          "min": 84,
+          "median": 102,
+          "mean": 122.538,
+          "p95": 292,
+          "max": 292
+        },
+        "alloc_n": {
+          "n": 13,
+          "min": 10,
+          "median": 10,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        },
+        "realloc_n": {
+          "n": 13,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "alloc_b": {
+          "n": 13,
+          "min": 3956,
+          "median": 3956,
+          "mean": 3956.0,
+          "p95": 3956,
+          "max": 3956
+        },
+        "upd_alloc": {
+          "n": 13,
+          "min": 0,
+          "median": 0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "txt_alloc": {
+          "n": 13,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "rst_alloc": {
+          "n": 13,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 13,
+          "min": 4,
+          "median": 4,
+          "mean": 4.0,
+          "p95": 4,
+          "max": 4
+        },
+        "gdi_pre": {
+          "n": 13,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 13,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 13,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 13,
+          "min": 8,
+          "median": 8,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 13,
+          "min": 10,
+          "median": 10,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "mem_before": {
+        "uss_mib": 2.23828125,
+        "ws_mib": 15.04296875,
+        "commit_mib": 2.98046875,
+        "gdi": 1,
+        "gdi_peak": 8,
+        "user": 10
+      },
+      "mem_after": {
+        "uss_mib": 2.2578125,
+        "ws_mib": 15.0859375,
+        "commit_mib": 2.98828125,
+        "gdi": 1,
+        "gdi_peak": 8,
+        "user": 10
+      },
+      "uss_series": [
+        2.238,
+        2.203,
+        2.258
+      ],
+      "commit_series": [
+        2.98,
+        2.918,
+        2.988
+      ],
+      "gdi_series": [
+        1,
+        1,
+        1
+      ]
+    },
+    "120": {
+      "cycles": 15,
+      "elapsed_s": 6.724,
+      "cpu_s": 1.453125,
+      "cpu_pct": 2.7014,
+      "motion": {
+        "intervals": 423,
+        "median_ms": 13.202,
+        "mean_ms": 13.422,
+        "p95_ms": 15.629,
+        "max_ms": 17.013,
+        "over_16_7_ms": 6,
+        "over_33_ms": 0
+      },
+      "phases": {
+        "total_us": {
+          "n": 449,
+          "min": 1495,
+          "median": 2911,
+          "mean": 3182.722,
+          "p95": 5260,
+          "max": 6439
+        },
+        "update_us": {
+          "n": 449,
+          "min": 0,
+          "median": 0,
+          "mean": 8.136,
+          "p95": 82,
+          "max": 281
+        },
+        "geo_us": {
+          "n": 449,
+          "min": 1,
+          "median": 8,
+          "mean": 7.962,
+          "p95": 12,
+          "max": 28
+        },
+        "surf_us": {
+          "n": 449,
+          "min": 129,
+          "median": 223,
+          "mean": 238.619,
+          "p95": 397,
+          "max": 724
+        },
+        "text_us": {
+          "n": 449,
+          "min": 408,
+          "median": 657,
+          "mean": 671.619,
+          "p95": 1001,
+          "max": 1554
+        },
+        "raster_us": {
+          "n": 449,
+          "min": 538,
+          "median": 1232,
+          "mean": 1654.833,
+          "p95": 3178,
+          "max": 4315
+        },
+        "backdrop_us": {
+          "n": 449,
+          "min": 271,
+          "median": 848,
+          "mean": 936.06,
+          "p95": 1782,
+          "max": 2320
+        },
+        "shapes_us": {
+          "n": 449,
+          "min": 190,
+          "median": 323,
+          "mean": 586.474,
+          "p95": 1288,
+          "max": 1973
+        },
+        "ink_us": {
+          "n": 449,
+          "min": 42,
+          "median": 68,
+          "mean": 81.428,
+          "p95": 152,
+          "max": 223
+        },
+        "submit_us": {
+          "n": 449,
+          "min": 96,
+          "median": 363,
+          "mean": 366.503,
+          "p95": 558,
+          "max": 1088
+        },
+        "uia_us": {
+          "n": 449,
+          "min": 15,
+          "median": 91,
+          "mean": 113.637,
+          "p95": 273,
+          "max": 663
+        },
+        "alloc_n": {
+          "n": 449,
+          "min": 10,
+          "median": 16,
+          "mean": 14.165,
+          "p95": 25,
+          "max": 33
+        },
+        "realloc_n": {
+          "n": 449,
+          "min": 5,
+          "median": 7,
+          "mean": 8.359,
+          "p95": 12,
+          "max": 14
+        },
+        "alloc_b": {
+          "n": 449,
+          "min": 4748,
+          "median": 6208,
+          "mean": 6010.049,
+          "p95": 7147,
+          "max": 8791
+        },
+        "upd_alloc": {
+          "n": 449,
+          "min": 0,
+          "median": 0,
+          "mean": 1.31,
+          "p95": 17,
+          "max": 17
+        },
+        "txt_alloc": {
+          "n": 449,
+          "min": 5,
+          "median": 5,
+          "mean": 9.209,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 449,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 449,
+          "min": 4,
+          "median": 6,
+          "mean": 5.069,
+          "p95": 6,
+          "max": 8
+        },
+        "gdi_pre": {
+          "n": 449,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 449,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 449,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 449,
+          "min": 8,
+          "median": 8,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 449,
+          "min": 10,
+          "median": 10,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "anim_phases": {
+        "total_us": {
+          "n": 413,
+          "min": 1495,
+          "median": 2896,
+          "mean": 3171.712,
+          "p95": 5260,
+          "max": 6439
+        },
+        "update_us": {
+          "n": 413,
+          "min": 0,
+          "median": 0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "geo_us": {
+          "n": 413,
+          "min": 1,
+          "median": 8,
+          "mean": 8.448,
+          "p95": 13,
+          "max": 28
+        },
+        "surf_us": {
+          "n": 413,
+          "min": 129,
+          "median": 221,
+          "mean": 238.111,
+          "p95": 397,
+          "max": 724
+        },
+        "text_us": {
+          "n": 413,
+          "min": 408,
+          "median": 652,
+          "mean": 671.097,
+          "p95": 1032,
+          "max": 1554
+        },
+        "raster_us": {
+          "n": 413,
+          "min": 556,
+          "median": 1196,
+          "mean": 1629.731,
+          "p95": 3168,
+          "max": 4315
+        },
+        "backdrop_us": {
+          "n": 413,
+          "min": 278,
+          "median": 834,
+          "mean": 926.949,
+          "p95": 1782,
+          "max": 2320
+        },
+        "shapes_us": {
+          "n": 413,
+          "min": 190,
+          "median": 317,
+          "mean": 571.952,
+          "p95": 1272,
+          "max": 1973
+        },
+        "ink_us": {
+          "n": 413,
+          "min": 42,
+          "median": 67,
+          "mean": 80.107,
+          "p95": 150,
+          "max": 223
+        },
+        "submit_us": {
+          "n": 413,
+          "min": 96,
+          "median": 371,
+          "mean": 386.571,
+          "p95": 562,
+          "max": 1088
+        },
+        "uia_us": {
+          "n": 413,
+          "min": 15,
+          "median": 92,
+          "mean": 116.199,
+          "p95": 281,
+          "max": 663
+        },
+        "alloc_n": {
+          "n": 413,
+          "min": 10,
+          "median": 10,
+          "mean": 12.906,
+          "p95": 16,
+          "max": 18
+        },
+        "realloc_n": {
+          "n": 413,
+          "min": 5,
+          "median": 5,
+          "mean": 8.22,
+          "p95": 12,
+          "max": 12
+        },
+        "alloc_b": {
+          "n": 413,
+          "min": 4748,
+          "median": 5520,
+          "mean": 5875.569,
+          "p95": 7147,
+          "max": 7147
+        },
+        "upd_alloc": {
+          "n": 413,
+          "min": 0,
+          "median": 0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "txt_alloc": {
+          "n": 413,
+          "min": 5,
+          "median": 5,
+          "mean": 9.14,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 413,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 413,
+          "min": 4,
+          "median": 4,
+          "mean": 5.065,
+          "p95": 6,
+          "max": 8
+        },
+        "gdi_pre": {
+          "n": 413,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 413,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 413,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 413,
+          "min": 8,
+          "median": 8,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 413,
+          "min": 10,
+          "median": 10,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "settled_expanded_phases": {
+        "total_us": {
+          "n": 13,
+          "min": 4128,
+          "median": 4527,
+          "mean": 4681.692,
+          "p95": 5875,
+          "max": 5875
+        },
+        "update_us": {
+          "n": 13,
+          "min": 0,
+          "median": 0,
+          "mean": 12.0,
+          "p95": 156,
+          "max": 156
+        },
+        "geo_us": {
+          "n": 13,
+          "min": 1,
+          "median": 8,
+          "mean": 7.154,
+          "p95": 10,
+          "max": 10
+        },
+        "surf_us": {
+          "n": 13,
+          "min": 195,
+          "median": 258,
+          "mean": 285.615,
+          "p95": 414,
+          "max": 414
+        },
+        "text_us": {
+          "n": 13,
+          "min": 666,
+          "median": 762,
+          "mean": 782.538,
+          "p95": 953,
+          "max": 953
+        },
+        "raster_us": {
+          "n": 13,
+          "min": 2689,
+          "median": 3004,
+          "mean": 3161.231,
+          "p95": 4315,
+          "max": 4315
+        },
+        "backdrop_us": {
+          "n": 13,
+          "min": 1427,
+          "median": 1553,
+          "mean": 1708.769,
+          "p95": 2320,
+          "max": 2320
+        },
+        "shapes_us": {
+          "n": 13,
+          "min": 1074,
+          "median": 1150,
+          "mean": 1238.231,
+          "p95": 1724,
+          "max": 1724
+        },
+        "ink_us": {
+          "n": 13,
+          "min": 123,
+          "median": 134,
+          "mean": 142.769,
+          "p95": 206,
+          "max": 206
+        },
+        "submit_us": {
+          "n": 13,
+          "min": 105,
+          "median": 189,
+          "mean": 243.846,
+          "p95": 466,
+          "max": 466
+        },
+        "uia_us": {
+          "n": 13,
+          "min": 34,
+          "median": 73,
+          "mean": 80.308,
+          "p95": 151,
+          "max": 151
+        },
+        "alloc_n": {
+          "n": 13,
+          "min": 16,
+          "median": 16,
+          "mean": 17.0,
+          "p95": 29,
+          "max": 29
+        },
+        "realloc_n": {
+          "n": 13,
+          "min": 12,
+          "median": 12,
+          "mean": 12.154,
+          "p95": 14,
+          "max": 14
+        },
+        "alloc_b": {
+          "n": 13,
+          "min": 7147,
+          "median": 7147,
+          "mean": 7262.154,
+          "p95": 8644,
+          "max": 8644
+        },
+        "upd_alloc": {
+          "n": 13,
+          "min": 0,
+          "median": 0,
+          "mean": 1.154,
+          "p95": 15,
+          "max": 15
+        },
+        "txt_alloc": {
+          "n": 13,
+          "min": 14,
+          "median": 14,
+          "mean": 14.0,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 13,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 13,
+          "min": 6,
+          "median": 6,
+          "mean": 6.0,
+          "p95": 6,
+          "max": 6
+        },
+        "gdi_pre": {
+          "n": 13,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 13,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 13,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 13,
+          "min": 8,
+          "median": 8,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 13,
+          "min": 10,
+          "median": 10,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "settled_compact_phases": {
+        "total_us": {
+          "n": 14,
+          "min": 1495,
+          "median": 1810.5,
+          "mean": 1800.857,
+          "p95": 2270,
+          "max": 2270
+        },
+        "update_us": {
+          "n": 14,
+          "min": 0,
+          "median": 0.0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "geo_us": {
+          "n": 14,
+          "min": 6,
+          "median": 7.0,
+          "mean": 7.357,
+          "p95": 11,
+          "max": 11
+        },
+        "surf_us": {
+          "n": 14,
+          "min": 143,
+          "median": 173.0,
+          "mean": 190.143,
+          "p95": 269,
+          "max": 269
+        },
+        "text_us": {
+          "n": 14,
+          "min": 435,
+          "median": 526.5,
+          "mean": 526.857,
+          "p95": 621,
+          "max": 621
+        },
+        "raster_us": {
+          "n": 14,
+          "min": 564,
+          "median": 659.5,
+          "mean": 672.286,
+          "p95": 888,
+          "max": 888
+        },
+        "backdrop_us": {
+          "n": 14,
+          "min": 281,
+          "median": 336.5,
+          "mean": 347.571,
+          "p95": 474,
+          "max": 474
+        },
+        "shapes_us": {
+          "n": 14,
+          "min": 192,
+          "median": 224.5,
+          "mean": 245.357,
+          "p95": 339,
+          "max": 339
+        },
+        "ink_us": {
+          "n": 14,
+          "min": 46,
+          "median": 50.0,
+          "mean": 53.286,
+          "p95": 70,
+          "max": 70
+        },
+        "submit_us": {
+          "n": 14,
+          "min": 96,
+          "median": 124.0,
+          "mean": 145.0,
+          "p95": 455,
+          "max": 455
+        },
+        "uia_us": {
+          "n": 14,
+          "min": 60,
+          "median": 89.5,
+          "mean": 104.857,
+          "p95": 292,
+          "max": 292
+        },
+        "alloc_n": {
+          "n": 14,
+          "min": 10,
+          "median": 10.0,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        },
+        "realloc_n": {
+          "n": 14,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "alloc_b": {
+          "n": 14,
+          "min": 4748,
+          "median": 4748.0,
+          "mean": 4748.0,
+          "p95": 4748,
+          "max": 4748
+        },
+        "upd_alloc": {
+          "n": 14,
+          "min": 0,
+          "median": 0.0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "txt_alloc": {
+          "n": 14,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "rst_alloc": {
+          "n": 14,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 14,
+          "min": 4,
+          "median": 4.0,
+          "mean": 4.0,
+          "p95": 4,
+          "max": 4
+        },
+        "gdi_pre": {
+          "n": 14,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 14,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 14,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 14,
+          "min": 8,
+          "median": 8.0,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 14,
+          "min": 10,
+          "median": 10.0,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "mem_before": {
+        "uss_mib": 2.2578125,
+        "ws_mib": 15.10546875,
+        "commit_mib": 2.98828125,
+        "gdi": 1,
+        "gdi_peak": 8,
+        "user": 10
+      },
+      "mem_after": {
+        "uss_mib": 2.13671875,
+        "ws_mib": 14.984375,
+        "commit_mib": 2.91796875,
+        "gdi": 1,
+        "gdi_peak": 8,
+        "user": 10
+      },
+      "uss_series": [
+        2.258,
+        2.137,
+        2.137
+      ],
+      "commit_series": [
+        2.988,
+        2.918,
+        2.918
+      ],
+      "gdi_series": [
+        1,
+        1,
+        1
+      ]
+    },
+    "144": {
+      "cycles": 15,
+      "elapsed_s": 6.835,
+      "cpu_s": 1.84375,
+      "cpu_pct": 3.3718,
+      "motion": {
+        "intervals": 364,
+        "median_ms": 15.006,
+        "mean_ms": 15.752,
+        "p95_ms": 22.001,
+        "max_ms": 87.482,
+        "over_16_7_ms": 99,
+        "over_33_ms": 1
+      },
+      "phases": {
+        "total_us": {
+          "n": 387,
+          "min": 1755,
+          "median": 4498,
+          "mean": 5089.535,
+          "p95": 9537,
+          "max": 19617
+        },
+        "update_us": {
+          "n": 387,
+          "min": 0,
+          "median": 0,
+          "mean": 12.269,
+          "p95": 103,
+          "max": 837
+        },
+        "geo_us": {
+          "n": 387,
+          "min": 1,
+          "median": 9,
+          "mean": 16.925,
+          "p95": 17,
+          "max": 2625
+        },
+        "surf_us": {
+          "n": 387,
+          "min": 144,
+          "median": 337,
+          "mean": 382.788,
+          "p95": 708,
+          "max": 2601
+        },
+        "text_us": {
+          "n": 387,
+          "min": 425,
+          "median": 806,
+          "mean": 1009.953,
+          "p95": 2061,
+          "max": 12972
+        },
+        "raster_us": {
+          "n": 387,
+          "min": 775,
+          "median": 2210,
+          "mean": 2841.579,
+          "p95": 6161,
+          "max": 12994
+        },
+        "backdrop_us": {
+          "n": 387,
+          "min": 415,
+          "median": 1344,
+          "mean": 1595.747,
+          "p95": 3347,
+          "max": 7298
+        },
+        "shapes_us": {
+          "n": 387,
+          "min": 265,
+          "median": 506,
+          "mean": 1010.054,
+          "p95": 2418,
+          "max": 6794
+        },
+        "ink_us": {
+          "n": 387,
+          "min": 58,
+          "median": 108,
+          "mean": 137.886,
+          "p95": 265,
+          "max": 1024
+        },
+        "submit_us": {
+          "n": 387,
+          "min": 114,
+          "median": 512,
+          "mean": 537.997,
+          "p95": 907,
+          "max": 3193
+        },
+        "uia_us": {
+          "n": 387,
+          "min": 11,
+          "median": 95,
+          "mean": 144.46,
+          "p95": 319,
+          "max": 5296
+        },
+        "alloc_n": {
+          "n": 387,
+          "min": 10,
+          "median": 12,
+          "mean": 14.261,
+          "p95": 25,
+          "max": 33
+        },
+        "realloc_n": {
+          "n": 387,
+          "min": 5,
+          "median": 5,
+          "mean": 8.217,
+          "p95": 12,
+          "max": 14
+        },
+        "alloc_b": {
+          "n": 387,
+          "min": 5540,
+          "median": 6576,
+          "mean": 6941.008,
+          "p95": 8263,
+          "max": 9907
+        },
+        "upd_alloc": {
+          "n": 387,
+          "min": 0,
+          "median": 0,
+          "mean": 1.512,
+          "p95": 17,
+          "max": 17
+        },
+        "txt_alloc": {
+          "n": 387,
+          "min": 5,
+          "median": 5,
+          "mean": 9.023,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 387,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 387,
+          "min": 4,
+          "median": 4,
+          "mean": 5.049,
+          "p95": 6,
+          "max": 8
+        },
+        "gdi_pre": {
+          "n": 387,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 387,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 387,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 387,
+          "min": 8,
+          "median": 8,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 387,
+          "min": 10,
+          "median": 10,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "anim_phases": {
+        "total_us": {
+          "n": 350,
+          "min": 1810,
+          "median": 4501.5,
+          "mean": 5118.397,
+          "p95": 9578,
+          "max": 19617
+        },
+        "update_us": {
+          "n": 350,
+          "min": 0,
+          "median": 0.0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "geo_us": {
+          "n": 350,
+          "min": 3,
+          "median": 9.0,
+          "mean": 18.363,
+          "p95": 19,
+          "max": 2625
+        },
+        "surf_us": {
+          "n": 350,
+          "min": 148,
+          "median": 337.5,
+          "mean": 384.449,
+          "p95": 729,
+          "max": 2601
+        },
+        "text_us": {
+          "n": 350,
+          "min": 427,
+          "median": 811.0,
+          "mean": 1029.277,
+          "p95": 2128,
+          "max": 12972
+        },
+        "raster_us": {
+          "n": 350,
+          "min": 799,
+          "median": 2214.0,
+          "mean": 2815.123,
+          "p95": 6161,
+          "max": 12994
+        },
+        "backdrop_us": {
+          "n": 350,
+          "min": 421,
+          "median": 1346.5,
+          "mean": 1588.371,
+          "p95": 3340,
+          "max": 7298
+        },
+        "shapes_us": {
+          "n": 350,
+          "min": 265,
+          "median": 506.5,
+          "mean": 993.66,
+          "p95": 2418,
+          "max": 6794
+        },
+        "ink_us": {
+          "n": 350,
+          "min": 58,
+          "median": 107.5,
+          "mean": 135.037,
+          "p95": 258,
+          "max": 1024
+        },
+        "submit_us": {
+          "n": 350,
+          "min": 114,
+          "median": 527.0,
+          "mean": 574.274,
+          "p95": 918,
+          "max": 3193
+        },
+        "uia_us": {
+          "n": 350,
+          "min": 11,
+          "median": 96.0,
+          "mean": 150.311,
+          "p95": 343,
+          "max": 5296
+        },
+        "alloc_n": {
+          "n": 350,
+          "min": 10,
+          "median": 10.0,
+          "mean": 12.829,
+          "p95": 16,
+          "max": 18
+        },
+        "realloc_n": {
+          "n": 350,
+          "min": 5,
+          "median": 5.0,
+          "mean": 8.1,
+          "p95": 12,
+          "max": 12
+        },
+        "alloc_b": {
+          "n": 350,
+          "min": 5540,
+          "median": 6418.0,
+          "mean": 6792.014,
+          "p95": 8251,
+          "max": 8263
+        },
+        "upd_alloc": {
+          "n": 350,
+          "min": 0,
+          "median": 0.0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "txt_alloc": {
+          "n": 350,
+          "min": 5,
+          "median": 5.0,
+          "mean": 8.986,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 350,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 350,
+          "min": 4,
+          "median": 4.0,
+          "mean": 5.057,
+          "p95": 6,
+          "max": 8
+        },
+        "gdi_pre": {
+          "n": 350,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 350,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 350,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 350,
+          "min": 8,
+          "median": 8.0,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 350,
+          "min": 10,
+          "median": 10.0,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "settled_expanded_phases": {
+        "total_us": {
+          "n": 11,
+          "min": 5402,
+          "median": 8408,
+          "mean": 8043.818,
+          "p95": 9537,
+          "max": 9537
+        },
+        "update_us": {
+          "n": 11,
+          "min": 0,
+          "median": 0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "geo_us": {
+          "n": 11,
+          "min": 7,
+          "median": 8,
+          "mean": 9.091,
+          "p95": 14,
+          "max": 14
+        },
+        "surf_us": {
+          "n": 11,
+          "min": 309,
+          "median": 421,
+          "mean": 473.0,
+          "p95": 736,
+          "max": 736
+        },
+        "text_us": {
+          "n": 11,
+          "min": 728,
+          "median": 963,
+          "mean": 1046.0,
+          "p95": 1674,
+          "max": 1674
+        },
+        "raster_us": {
+          "n": 11,
+          "min": 4005,
+          "median": 6151,
+          "mean": 5769.364,
+          "p95": 6837,
+          "max": 6837
+        },
+        "backdrop_us": {
+          "n": 11,
+          "min": 2134,
+          "median": 3283,
+          "mean": 3189.091,
+          "p95": 4058,
+          "max": 4058
+        },
+        "shapes_us": {
+          "n": 11,
+          "min": 1550,
+          "median": 2290,
+          "mean": 2195.818,
+          "p95": 3038,
+          "max": 3038
+        },
+        "ink_us": {
+          "n": 11,
+          "min": 173,
+          "median": 242,
+          "mean": 246.0,
+          "p95": 383,
+          "max": 383
+        },
+        "submit_us": {
+          "n": 11,
+          "min": 185,
+          "median": 497,
+          "mean": 481.364,
+          "p95": 878,
+          "max": 878
+        },
+        "uia_us": {
+          "n": 11,
+          "min": 11,
+          "median": 66,
+          "mean": 176.182,
+          "p95": 649,
+          "max": 649
+        },
+        "alloc_n": {
+          "n": 11,
+          "min": 16,
+          "median": 16,
+          "mean": 16.0,
+          "p95": 16,
+          "max": 16
+        },
+        "realloc_n": {
+          "n": 11,
+          "min": 12,
+          "median": 12,
+          "mean": 12.0,
+          "p95": 12,
+          "max": 12
+        },
+        "alloc_b": {
+          "n": 11,
+          "min": 8263,
+          "median": 8263,
+          "mean": 8263.0,
+          "p95": 8263,
+          "max": 8263
+        },
+        "upd_alloc": {
+          "n": 11,
+          "min": 0,
+          "median": 0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "txt_alloc": {
+          "n": 11,
+          "min": 14,
+          "median": 14,
+          "mean": 14.0,
+          "p95": 14,
+          "max": 14
+        },
+        "rst_alloc": {
+          "n": 11,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 11,
+          "min": 6,
+          "median": 6,
+          "mean": 6.0,
+          "p95": 6,
+          "max": 6
+        },
+        "gdi_pre": {
+          "n": 11,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 11,
+          "min": 5,
+          "median": 5,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 11,
+          "min": 1,
+          "median": 1,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 11,
+          "min": 8,
+          "median": 8,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 11,
+          "min": 10,
+          "median": 10,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "settled_compact_phases": {
+        "total_us": {
+          "n": 12,
+          "min": 1810,
+          "median": 2477.5,
+          "mean": 2410.75,
+          "p95": 3279,
+          "max": 3279
+        },
+        "update_us": {
+          "n": 12,
+          "min": 0,
+          "median": 0.0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "geo_us": {
+          "n": 12,
+          "min": 6,
+          "median": 7.0,
+          "mean": 7.917,
+          "p95": 14,
+          "max": 14
+        },
+        "surf_us": {
+          "n": 12,
+          "min": 169,
+          "median": 226.5,
+          "mean": 275.667,
+          "p95": 634,
+          "max": 634
+        },
+        "text_us": {
+          "n": 12,
+          "min": 466,
+          "median": 622.5,
+          "mean": 634.0,
+          "p95": 844,
+          "max": 844
+        },
+        "raster_us": {
+          "n": 12,
+          "min": 799,
+          "median": 936.5,
+          "mean": 992.667,
+          "p95": 1309,
+          "max": 1309
+        },
+        "backdrop_us": {
+          "n": 12,
+          "min": 421,
+          "median": 509.5,
+          "mean": 516.333,
+          "p95": 623,
+          "max": 623
+        },
+        "shapes_us": {
+          "n": 12,
+          "min": 269,
+          "median": 319.0,
+          "mean": 348.917,
+          "p95": 495,
+          "max": 495
+        },
+        "ink_us": {
+          "n": 12,
+          "min": 61,
+          "median": 74.0,
+          "mean": 79.75,
+          "p95": 117,
+          "max": 117
+        },
+        "submit_us": {
+          "n": 12,
+          "min": 114,
+          "median": 224.0,
+          "mean": 263.25,
+          "p95": 473,
+          "max": 473
+        },
+        "uia_us": {
+          "n": 12,
+          "min": 64,
+          "median": 99.5,
+          "mean": 120.167,
+          "p95": 226,
+          "max": 226
+        },
+        "alloc_n": {
+          "n": 12,
+          "min": 10,
+          "median": 10.0,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        },
+        "realloc_n": {
+          "n": 12,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "alloc_b": {
+          "n": 12,
+          "min": 5540,
+          "median": 5540.0,
+          "mean": 5540.0,
+          "p95": 5540,
+          "max": 5540
+        },
+        "upd_alloc": {
+          "n": 12,
+          "min": 0,
+          "median": 0.0,
+          "mean": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "txt_alloc": {
+          "n": 12,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "rst_alloc": {
+          "n": 12,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "uia_alloc": {
+          "n": 12,
+          "min": 4,
+          "median": 4.0,
+          "mean": 4.0,
+          "p95": 4,
+          "max": 4
+        },
+        "gdi_pre": {
+          "n": 12,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_mid": {
+          "n": 12,
+          "min": 5,
+          "median": 5.0,
+          "mean": 5.0,
+          "p95": 5,
+          "max": 5
+        },
+        "gdi_post": {
+          "n": 12,
+          "min": 1,
+          "median": 1.0,
+          "mean": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "gdi_peak": {
+          "n": 12,
+          "min": 8,
+          "median": 8.0,
+          "mean": 8.0,
+          "p95": 8,
+          "max": 8
+        },
+        "user_obj": {
+          "n": 12,
+          "min": 10,
+          "median": 10.0,
+          "mean": 10.0,
+          "p95": 10,
+          "max": 10
+        }
+      },
+      "mem_before": {
+        "uss_mib": 2.13671875,
+        "ws_mib": 15.0078125,
+        "commit_mib": 2.91796875,
+        "gdi": 1,
+        "gdi_peak": 8,
+        "user": 10
+      },
+      "mem_after": {
+        "uss_mib": 2.09375,
+        "ws_mib": 14.96484375,
+        "commit_mib": 2.94140625,
+        "gdi": 1,
+        "gdi_peak": 8,
+        "user": 10
+      },
+      "uss_series": [
+        2.137,
+        2.141,
+        2.094
+      ],
+      "commit_series": [
+        2.918,
+        2.941,
+        2.941
+      ],
+      "gdi_series": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "cycles_30_media_focus_monochrome": {
+    "cycles": 30,
+    "elapsed_s": 2.041,
+    "cpu_s": 0.1875,
+    "cpu_pct": 1.1482,
+    "motion": {},
+    "phases": {
+      "total_us": {
+        "n": 46,
+        "min": 1537,
+        "median": 3963.0,
+        "mean": 3105.478,
+        "p95": 4542,
+        "max": 4609
+      },
+      "update_us": {
+        "n": 46,
+        "min": 56,
+        "median": 85.5,
+        "mean": 88.196,
+        "p95": 107,
+        "max": 123
+      },
+      "geo_us": {
+        "n": 46,
+        "min": 0,
+        "median": 2.0,
+        "mean": 2.174,
+        "p95": 4,
+        "max": 5
+      },
+      "surf_us": {
+        "n": 46,
+        "min": 126,
+        "median": 260.5,
+        "mean": 245.783,
+        "p95": 409,
+        "max": 471
+      },
+      "text_us": {
+        "n": 46,
+        "min": 414,
+        "median": 730.0,
+        "mean": 651.652,
+        "p95": 869,
+        "max": 892
+      },
+      "raster_us": {
+        "n": 46,
+        "min": 350,
+        "median": 2017.5,
+        "mean": 1349.63,
+        "p95": 2367,
+        "max": 2534
+      },
+      "backdrop_us": {
+        "n": 46,
+        "min": 199,
+        "median": 1182.0,
+        "mean": 787.87,
+        "p95": 1344,
+        "max": 1457
+      },
+      "shapes_us": {
+        "n": 46,
+        "min": 67,
+        "median": 576.0,
+        "mean": 380.717,
+        "p95": 839,
+        "max": 937
+      },
+      "ink_us": {
+        "n": 46,
+        "min": 49,
+        "median": 149.0,
+        "mean": 119.37,
+        "p95": 207,
+        "max": 260
+      },
+      "submit_us": {
+        "n": 46,
+        "min": 280,
+        "median": 413.0,
+        "mean": 392.935,
+        "p95": 522,
+        "max": 633
+      },
+      "uia_us": {
+        "n": 46,
+        "min": 152,
+        "median": 236.5,
+        "mean": 258.609,
+        "p95": 447,
+        "max": 498
+      },
+      "alloc_n": {
+        "n": 46,
+        "min": 29,
+        "median": 33.0,
+        "mean": 31.087,
+        "p95": 33,
+        "max": 33
+      },
+      "realloc_n": {
+        "n": 46,
+        "min": 5,
+        "median": 14.0,
+        "mean": 9.696,
+        "p95": 14,
+        "max": 14
+      },
+      "alloc_b": {
+        "n": 46,
+        "min": 6508,
+        "median": 8723.0,
+        "mean": 7663.652,
+        "p95": 8723,
+        "max": 8723
+      },
+      "upd_alloc": {
+        "n": 46,
+        "min": 17,
+        "median": 17.0,
+        "mean": 17.0,
+        "p95": 17,
+        "max": 17
+      },
+      "txt_alloc": {
+        "n": 46,
+        "min": 5,
+        "median": 14.0,
+        "mean": 9.696,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 46,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 46,
+        "min": 6,
+        "median": 8.0,
+        "mean": 7.043,
+        "p95": 8,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 46,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 46,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 46,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 46,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 46,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "anim_phases": {},
+    "settled_expanded_phases": {
+      "total_us": {
+        "n": 24,
+        "min": 3951,
+        "median": 4187.0,
+        "mean": 4218.458,
+        "p95": 4603,
+        "max": 4609
+      },
+      "update_us": {
+        "n": 24,
+        "min": 68,
+        "median": 94.5,
+        "mean": 92.625,
+        "p95": 119,
+        "max": 123
+      },
+      "geo_us": {
+        "n": 24,
+        "min": 1,
+        "median": 2.0,
+        "mean": 2.417,
+        "p95": 4,
+        "max": 5
+      },
+      "surf_us": {
+        "n": 24,
+        "min": 259,
+        "median": 302.0,
+        "mean": 318.375,
+        "p95": 421,
+        "max": 471
+      },
+      "text_us": {
+        "n": 24,
+        "min": 718,
+        "median": 759.5,
+        "mean": 778.542,
+        "p95": 869,
+        "max": 879
+      },
+      "raster_us": {
+        "n": 24,
+        "min": 2011,
+        "median": 2162.0,
+        "mean": 2199.792,
+        "p95": 2451,
+        "max": 2534
+      },
+      "backdrop_us": {
+        "n": 24,
+        "min": 1162,
+        "median": 1275.0,
+        "mean": 1283.042,
+        "p95": 1346,
+        "max": 1457
+      },
+      "shapes_us": {
+        "n": 24,
+        "min": 561,
+        "median": 622.5,
+        "mean": 654.958,
+        "p95": 860,
+        "max": 937
+      },
+      "ink_us": {
+        "n": 24,
+        "min": 146,
+        "median": 159.5,
+        "mean": 170.958,
+        "p95": 220,
+        "max": 260
+      },
+      "submit_us": {
+        "n": 24,
+        "min": 403,
+        "median": 445.0,
+        "mean": 452.25,
+        "p95": 522,
+        "max": 542
+      },
+      "uia_us": {
+        "n": 24,
+        "min": 155,
+        "median": 217.0,
+        "mean": 254.292,
+        "p95": 451,
+        "max": 498
+      },
+      "alloc_n": {
+        "n": 24,
+        "min": 33,
+        "median": 33.0,
+        "mean": 33.0,
+        "p95": 33,
+        "max": 33
+      },
+      "realloc_n": {
+        "n": 24,
+        "min": 14,
+        "median": 14.0,
+        "mean": 14.0,
+        "p95": 14,
+        "max": 14
+      },
+      "alloc_b": {
+        "n": 24,
+        "min": 8723,
+        "median": 8723.0,
+        "mean": 8723.0,
+        "p95": 8723,
+        "max": 8723
+      },
+      "upd_alloc": {
+        "n": 24,
+        "min": 17,
+        "median": 17.0,
+        "mean": 17.0,
+        "p95": 17,
+        "max": 17
+      },
+      "txt_alloc": {
+        "n": 24,
+        "min": 14,
+        "median": 14.0,
+        "mean": 14.0,
+        "p95": 14,
+        "max": 14
+      },
+      "rst_alloc": {
+        "n": 24,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 24,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "gdi_pre": {
+        "n": 24,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 24,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 24,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 24,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 24,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "settled_compact_phases": {
+      "total_us": {
+        "n": 22,
+        "min": 1537,
+        "median": 1816.5,
+        "mean": 1891.318,
+        "p95": 2209,
+        "max": 2817
+      },
+      "update_us": {
+        "n": 22,
+        "min": 56,
+        "median": 83.0,
+        "mean": 83.364,
+        "p95": 99,
+        "max": 102
+      },
+      "geo_us": {
+        "n": 22,
+        "min": 0,
+        "median": 2.0,
+        "mean": 1.909,
+        "p95": 4,
+        "max": 4
+      },
+      "surf_us": {
+        "n": 22,
+        "min": 126,
+        "median": 162.0,
+        "mean": 166.591,
+        "p95": 214,
+        "max": 228
+      },
+      "text_us": {
+        "n": 22,
+        "min": 414,
+        "median": 491.5,
+        "mean": 513.227,
+        "p95": 572,
+        "max": 892
+      },
+      "raster_us": {
+        "n": 22,
+        "min": 350,
+        "median": 420.0,
+        "mean": 422.182,
+        "p95": 485,
+        "max": 552
+      },
+      "backdrop_us": {
+        "n": 22,
+        "min": 199,
+        "median": 242.5,
+        "mean": 247.682,
+        "p95": 294,
+        "max": 336
+      },
+      "shapes_us": {
+        "n": 22,
+        "min": 67,
+        "median": 81.0,
+        "mean": 81.545,
+        "p95": 94,
+        "max": 100
+      },
+      "ink_us": {
+        "n": 22,
+        "min": 49,
+        "median": 57.0,
+        "mean": 63.091,
+        "p95": 84,
+        "max": 131
+      },
+      "submit_us": {
+        "n": 22,
+        "min": 280,
+        "median": 309.0,
+        "mean": 328.227,
+        "p95": 404,
+        "max": 633
+      },
+      "uia_us": {
+        "n": 22,
+        "min": 152,
+        "median": 244.0,
+        "mean": 263.318,
+        "p95": 434,
+        "max": 437
+      },
+      "alloc_n": {
+        "n": 22,
+        "min": 29,
+        "median": 29.0,
+        "mean": 29.0,
+        "p95": 29,
+        "max": 29
+      },
+      "realloc_n": {
+        "n": 22,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "alloc_b": {
+        "n": 22,
+        "min": 6508,
+        "median": 6508.0,
+        "mean": 6508.0,
+        "p95": 6508,
+        "max": 6508
+      },
+      "upd_alloc": {
+        "n": 22,
+        "min": 17,
+        "median": 17.0,
+        "mean": 17.0,
+        "p95": 17,
+        "max": 17
+      },
+      "txt_alloc": {
+        "n": 22,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "rst_alloc": {
+        "n": 22,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 22,
+        "min": 6,
+        "median": 6.0,
+        "mean": 6.0,
+        "p95": 6,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 22,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 22,
+        "min": 5,
+        "median": 5.0,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 22,
+        "min": 1,
+        "median": 1.0,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 22,
+        "min": 8,
+        "median": 8.0,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 22,
+        "min": 10,
+        "median": 10.0,
+        "mean": 10.0,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "mem_before": {
+      "uss_mib": 2.09375,
+      "ws_mib": 14.9453125,
+      "commit_mib": 2.94140625,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "mem_after": {
+      "uss_mib": 1.98828125,
+      "ws_mib": 14.83984375,
+      "commit_mib": 2.94140625,
+      "gdi": 1,
+      "gdi_peak": 8,
+      "user": 10
+    },
+    "uss_series": [
+      2.094,
+      2.0,
+      2.0,
+      1.988,
+      1.988
+    ],
+    "commit_series": [
+      2.941,
+      2.941,
+      2.941,
+      2.941,
+      2.941
+    ],
+    "gdi_series": [
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  },
+  "idle_after_workloads": {
+    "warmup_s": 5,
+    "idle_s": 300,
+    "elapsed_s": 300.001,
+    "cpu_s": 0.3125,
+    "cpu_pct": 0.01302,
+    "uss_median_mib": 1.285,
+    "uss_peak_mib": 1.957,
+    "commit_median_mib": 2.941,
+    "commit_peak_mib": 3.008,
+    "gdi_min": 1,
+    "gdi_max": 1,
+    "gdi_peak": 8,
+    "first_60s_submissions": 65,
+    "submissions": 69,
+    "phases": {
+      "total_us": {
+        "n": 69,
+        "min": 803,
+        "median": 1412,
+        "mean": 1661.507,
+        "p95": 2698,
+        "max": 3200
+      },
+      "update_us": {
+        "n": 69,
+        "min": 0,
+        "median": 0,
+        "mean": 9.203,
+        "p95": 64,
+        "max": 153
+      },
+      "geo_us": {
+        "n": 69,
+        "min": 0,
+        "median": 6,
+        "mean": 6.449,
+        "p95": 10,
+        "max": 32
+      },
+      "surf_us": {
+        "n": 69,
+        "min": 111,
+        "median": 172,
+        "mean": 178.768,
+        "p95": 270,
+        "max": 388
+      },
+      "text_us": {
+        "n": 69,
+        "min": 193,
+        "median": 232,
+        "mean": 264.609,
+        "p95": 358,
+        "max": 1209
+      },
+      "raster_us": {
+        "n": 69,
+        "min": 130,
+        "median": 410,
+        "mean": 673.087,
+        "p95": 1457,
+        "max": 1704
+      },
+      "backdrop_us": {
+        "n": 69,
+        "min": 89,
+        "median": 349,
+        "mean": 452.957,
+        "p95": 967,
+        "max": 995
+      },
+      "shapes_us": {
+        "n": 69,
+        "min": 15,
+        "median": 25,
+        "mean": 158.536,
+        "p95": 390,
+        "max": 626
+      },
+      "ink_us": {
+        "n": 69,
+        "min": 14,
+        "median": 20,
+        "mean": 30.638,
+        "p95": 61,
+        "max": 101
+      },
+      "submit_us": {
+        "n": 69,
+        "min": 109,
+        "median": 314,
+        "mean": 310.522,
+        "p95": 467,
+        "max": 606
+      },
+      "uia_us": {
+        "n": 69,
+        "min": 40,
+        "median": 92,
+        "mean": 104.812,
+        "p95": 201,
+        "max": 340
+      },
+      "alloc_n": {
+        "n": 69,
+        "min": 6,
+        "median": 9,
+        "mean": 8.464,
+        "p95": 14,
+        "max": 19
+      },
+      "realloc_n": {
+        "n": 69,
+        "min": 2,
+        "median": 2,
+        "mean": 3.855,
+        "p95": 6,
+        "max": 6
+      },
+      "alloc_b": {
+        "n": 69,
+        "min": 1617,
+        "median": 3345,
+        "mean": 3753.145,
+        "p95": 6207,
+        "max": 6842
+      },
+      "upd_alloc": {
+        "n": 69,
+        "min": 0,
+        "median": 0,
+        "mean": 0.957,
+        "p95": 8,
+        "max": 10
+      },
+      "txt_alloc": {
+        "n": 69,
+        "min": 2,
+        "median": 2,
+        "mean": 3.855,
+        "p95": 6,
+        "max": 6
+      },
+      "rst_alloc": {
+        "n": 69,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "uia_alloc": {
+        "n": 69,
+        "min": 2,
+        "median": 2,
+        "mean": 3.043,
+        "p95": 4,
+        "max": 6
+      },
+      "gdi_pre": {
+        "n": 69,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_mid": {
+        "n": 69,
+        "min": 5,
+        "median": 5,
+        "mean": 5.0,
+        "p95": 5,
+        "max": 5
+      },
+      "gdi_post": {
+        "n": 69,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      },
+      "gdi_peak": {
+        "n": 69,
+        "min": 8,
+        "median": 8,
+        "mean": 8.0,
+        "p95": 8,
+        "max": 8
+      },
+      "user_obj": {
+        "n": 69,
+        "min": 9,
+        "median": 10,
+        "mean": 9.536,
+        "p95": 10,
+        "max": 10
+      }
+    }
+  },
+  "launch_median_ms": 42.62,
+  "finished": "2026-12-27T18:29:24+0530"
+}

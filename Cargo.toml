@@ -6,6 +6,7 @@ publish = false
 
 [features]
 skydive = ["windows/Win32_UI_Shell"]
+profile = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -38,7 +38,7 @@ try {
         throw 'Portable build still refers to a dynamic Visual C++ runtime'
     }
     Copy-Item -LiteralPath $binary -Destination $stage
-    Copy-Item -LiteralPath 'implementation\PORTABLE.md' -Destination (Join-Path $stage 'README.txt')
+    Copy-Item -LiteralPath 'docs\PORTABLE.md' -Destination (Join-Path $stage 'README.txt')
     foreach ($preset in 'Obsidian','Monochrome') {
         $destination = Join-Path $stage "skins\$preset"
         New-Item -Path $destination -ItemType Directory | Out-Null

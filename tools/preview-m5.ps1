@@ -56,7 +56,7 @@ try {
         Draw-Island $skin mark ($x+205) 779
     }
     $g.DrawString('Native renders with sample metadata and artwork', $label, [Drawing.Brushes]::DimGray, 38, 846)
-    $sheet.Save((Join-Path $root 'implementation/evidence/rc3-preview.png'),[Drawing.Imaging.ImageFormat]::Png)
+    $sheet.Save((Join-Path $root 'docs/evidence/rc3/rc3-preview.png'),[Drawing.Imaging.ImageFormat]::Png)
 } finally {
     $label.Dispose()
     $title.Dispose()

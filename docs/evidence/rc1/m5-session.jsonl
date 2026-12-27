@@ -1,0 +1,101 @@
+{"event": "run", "s": 0.007, "started": "2026-12-25T00:44:40+0530", "sha256": "f7f3c11359d39630ee351150e0a97462f2794fed0729f9105936ec613750f32f", "smoke": false, "administrator": false}
+{"event": "duplicate", "s": 0.741, "second_exit": 0, "first_alive": true, "second_window": false, "tray": true, "dpi": 120.0}
+{"event": "browser", "s": 8.38, "playing": false, "selected": false}
+{"event": "desktop selected", "s": 8.682, "success": true}
+{"event": "browser to desktop", "s": 8.689, "elapsed_ms": 302.2, "selected": "selected Desktop A", "shown": "Desktop A"}
+{"event": "desktop pause", "s": 10.81, "elapsed_ms": 1515.5, "browser": false, "selected": "selected Desktop A", "shown": "Desktop A"}
+{"event": "desktop play", "s": 10.823, "elapsed_ms": 6.9, "desktop": true, "selected": "selected Desktop A", "shown": "Desktop A"}
+{"event": "metadata", "s": 12.568, "blank": true, "placeholder_center": "#090A0C", "cover_center": "#2068FB"}
+{"event": "hover", "s": 13.016, "expanded": true, "active": true, "visible": true, "hit": true, "rect": [727, 10, 1192, 190]}
+{"event": "buttons", "s": 13.021, "available": {"Previous track": false, "Pause media": true, "Next track": true, "Start 25 minute focus timer": true}, "active": true}
+{"event": "pointer", "s": 13.239, "action": "pause", "sent": true, "active_before": true, "active_after": true, "unchanged": true}
+{"event": "pause", "s": 13.54, "paused": true, "selected": "selected Desktop A"}
+{"event": "pointer", "s": 13.766, "action": "play", "sent": true, "active_before": true, "active_after": true, "unchanged": true}
+{"event": "continue typing", "s": 14.219, "text_matches": true, "caret": [14, 14], "active": true, "playing": true}
+{"event": "monochrome", "s": 15.827, "background": "#000000", "compact": [270, 45], "expanded": true, "transition_ms": 22.9}
+{"event": "obsidian", "s": 16.75, "background": "#090A0C"}
+{"event": "keyboard media", "s": 18.225, "focused": "Pause media", "outline": ["#090A0C", "#F6F7FA", "#F6F7FA", "#090A0C", "#9BE5C9"], "next": true, "previous": true}
+{"event": "keyboard", "s": 23.212, "visited": ["Pause media", "Next track", "Next track", "Start 25 minute focus timer", "Previous track", "Pause media", "Next track", "Start 25 minute focus timer", "Pause focus timer", "Resume focus timer", "Pause focus timer", "Cancel focus timer"], "start": true, "pause": true, "paused_times": ["24:59", "24:59"], "resume": true, "resumed_time": "24:58", "cancel": true, "after": {"Previous track": false, "Pause media": true, "Next track": true, "Start 25 minute focus timer": true}, "restored": true}
+{"event": "launcher", "s": 24.32, "flow": true, "restored": true}
+{"event": "skin", "s": 25.135, "invalid": false, "elapsed_ms": 168.2, "requested_dip": 46, "actual_px": 58.0, "background": "#182135"}
+{"event": "skin", "s": 25.641, "invalid": true, "elapsed_ms": 501.4, "requested_dip": -80, "actual_px": 58.0, "background": "#182135"}
+{"event": "recovery", "s": 25.69, "tray_key": true}
+{"event": "bad syntax", "s": 26.297, "tray_line": true, "background": "#182135"}
+{"event": "start", "s": 27.292, "track": "Desktop A", "time": "25:00", "playing": true, "position_ms": 9015, "editor_foreground": true, "caret": 14, "endpoints": 0, "elapsed": 0.006}
+{"event": "sample", "s": 27.622, "track": "Desktop A", "time": "25:00", "playing": true, "position_ms": 9345, "editor_foreground": true, "caret": 44, "endpoints": 0, "elapsed": 0.337}
+{"event": "skin", "s": 42.461, "invalid": false, "elapsed_ms": 172.4, "requested_dip": -492, "actual_px": -615.0, "background": "#182135"}
+{"event": "tabs", "s": 45.905, "corner": [114, 12], "hit_chrome": true, "corner_clicked": false, "changed": true, "outside_clicked": false, "returned": false}
+{"event": "return from tabs", "s": 46.944, "track": "Desktop A", "time": "24:41", "playing": true, "position_ms": 5487, "editor_foreground": true, "caret": 134, "endpoints": 0}
+{"event": "sample", "s": 57.287, "track": "Desktop A", "time": "24:30", "playing": true, "position_ms": 15830, "editor_foreground": true, "caret": 224, "endpoints": 0, "elapsed": 30.003}
+{"event": "sample", "s": 87.289, "track": "Desktop A", "time": "24:00", "playing": true, "position_ms": 22659, "editor_foreground": true, "caret": 404, "endpoints": 0, "elapsed": 60.005}
+{"event": "pointer", "s": 87.842, "action": "next", "sent": true, "active_before": true, "active_after": true, "unchanged": true}
+{"event": "track change", "s": 88.361, "switched": true, "selected": "selected Desktop B", "art_before": "#2068FB", "art_after": "#090A0C", "buttons": {"Previous track": true, "Pause media": true, "Next track": true, "Pause focus timer": true, "Cancel focus timer": true}}
+{"event": "after track change", "s": 88.686, "track": "Desktop B", "time": "23:59", "playing": true, "position_ms": 902, "editor_foreground": true, "caret": 404, "endpoints": 0}
+{"event": "sample", "s": 117.287, "track": "Desktop B", "time": "23:30", "playing": true, "position_ms": 29503, "editor_foreground": false, "caret": 584, "endpoints": 0, "elapsed": 90.002}
+{"event": "sample", "s": 147.29, "track": "Desktop B", "time": "23:00", "playing": true, "position_ms": 28326, "editor_foreground": false, "caret": 764, "endpoints": 0, "elapsed": 120.003}
+{"event": "sample", "s": 177.287, "track": "Desktop B", "time": "22:30", "playing": true, "position_ms": 27154, "editor_foreground": false, "caret": 944, "endpoints": 0, "elapsed": 150.002}
+{"event": "sample", "s": 207.286, "track": "Desktop B", "time": "22:01", "playing": true, "position_ms": 25983, "editor_foreground": false, "caret": 1124, "endpoints": 0, "elapsed": 180.002}
+{"event": "sample", "s": 237.287, "track": "Desktop B", "time": "21:30", "playing": true, "position_ms": 24819, "editor_foreground": false, "caret": 1304, "endpoints": 0, "elapsed": 210.002}
+{"event": "sample", "s": 267.287, "track": "Desktop B", "time": "21:00", "playing": true, "position_ms": 23652, "editor_foreground": false, "caret": 1484, "endpoints": 0, "elapsed": 240.002}
+{"event": "skin", "s": 267.466, "invalid": false, "elapsed_ms": 173.5, "requested_dip": 32, "actual_px": 40.0, "background": "#182135"}
+{"event": "edited during timer", "s": 267.472, "track": "Desktop B", "time": "21:00", "playing": true, "position_ms": 23837, "editor_foreground": false, "caret": 1484, "endpoints": 0}
+{"event": "sample", "s": 297.286, "track": "Desktop B", "time": "20:30", "playing": true, "position_ms": 22478, "editor_foreground": false, "caret": 1664, "endpoints": 0, "elapsed": 270.002}
+{"event": "sample", "s": 327.287, "track": "Desktop B", "time": "20:00", "playing": true, "position_ms": 21297, "editor_foreground": false, "caret": 1844, "endpoints": 0, "elapsed": 300.002}
+{"event": "sample", "s": 357.286, "track": "Desktop B", "time": "19:30", "playing": true, "position_ms": 20125, "editor_foreground": false, "caret": 2024, "endpoints": 0, "elapsed": 330.002}
+{"event": "sample", "s": 387.286, "track": "Desktop B", "time": "19:00", "playing": true, "position_ms": 18943, "editor_foreground": false, "caret": 2204, "endpoints": 0, "elapsed": 360.002}
+{"event": "sample", "s": 417.286, "track": "Desktop B", "time": "18:30", "playing": true, "position_ms": 17770, "editor_foreground": false, "caret": 2385, "endpoints": 0, "elapsed": 390.001}
+{"event": "sample", "s": 447.287, "track": "Desktop B", "time": "18:00", "playing": true, "position_ms": 16601, "editor_foreground": false, "caret": 2565, "endpoints": 0, "elapsed": 420.002}
+{"event": "sample", "s": 477.287, "track": "Desktop B", "time": "17:30", "playing": true, "position_ms": 15431, "editor_foreground": false, "caret": 2745, "endpoints": 0, "elapsed": 450.003}
+{"event": "sample", "s": 507.287, "track": "Desktop B", "time": "17:00", "playing": true, "position_ms": 14253, "editor_foreground": false, "caret": 2925, "endpoints": 0, "elapsed": 480.002}
+{"event": "sample", "s": 537.288, "track": "Desktop B", "time": "16:30", "playing": true, "position_ms": 13085, "editor_foreground": false, "caret": 3105, "endpoints": 0, "elapsed": 510.003}
+{"event": "sample", "s": 567.288, "track": "Desktop B", "time": "16:00", "playing": true, "position_ms": 11914, "editor_foreground": false, "caret": 3285, "endpoints": 0, "elapsed": 540.003}
+{"event": "sample", "s": 597.287, "track": "Desktop B", "time": "15:30", "playing": true, "position_ms": 10746, "editor_foreground": false, "caret": 3465, "endpoints": 0, "elapsed": 570.003}
+{"event": "sample", "s": 627.288, "track": "Desktop B", "time": "15:00", "playing": true, "position_ms": 9570, "editor_foreground": false, "caret": 3645, "endpoints": 0, "elapsed": 600.003}
+{"event": "skin", "s": 627.799, "invalid": true, "elapsed_ms": 501.6, "requested_dip": -70, "actual_px": 40.0, "background": "#182135"}
+{"event": "invalid edit retained", "s": 627.805, "track": "Desktop B", "time": "15:00", "playing": true, "position_ms": 10087, "editor_foreground": false, "caret": 3645, "endpoints": 0}
+{"event": "sample", "s": 657.286, "track": "Desktop B", "time": "14:30", "playing": true, "position_ms": 8399, "editor_foreground": false, "caret": 3825, "endpoints": 0, "elapsed": 630.002}
+{"event": "sample", "s": 687.293, "track": "Desktop B", "time": "14:00", "playing": true, "position_ms": 7232, "editor_foreground": false, "caret": 4005, "endpoints": 0, "elapsed": 660.004}
+{"event": "sample", "s": 717.307, "track": "Desktop B", "time": "13:30", "playing": true, "position_ms": 6073, "editor_foreground": false, "caret": 4185, "endpoints": 0, "elapsed": 690.019}
+{"event": "sample", "s": 747.289, "track": "Desktop B", "time": "13:00", "playing": true, "position_ms": 4885, "editor_foreground": false, "caret": 4365, "endpoints": 0, "elapsed": 720.003}
+{"event": "sample", "s": 777.287, "track": "Desktop B", "time": "12:30", "playing": true, "position_ms": 3708, "editor_foreground": false, "caret": 4546, "endpoints": 0, "elapsed": 750.002}
+{"event": "repaired", "s": 777.892, "background": "#090A0C", "active": false}
+{"event": "sample", "s": 807.291, "track": "Desktop B", "time": "12:01", "playing": true, "position_ms": 2541, "editor_foreground": false, "caret": 4726, "endpoints": 0, "elapsed": 780.002}
+{"event": "sample", "s": 837.287, "track": "Desktop B", "time": "11:30", "playing": true, "position_ms": 1362, "editor_foreground": false, "caret": 4906, "endpoints": 0, "elapsed": 810.002}
+{"event": "sample", "s": 867.285, "track": "Desktop B", "time": "11:01", "playing": true, "position_ms": 181, "editor_foreground": false, "caret": 5086, "endpoints": 0, "elapsed": 840.001}
+{"event": "sample", "s": 897.286, "track": "Desktop B", "time": "10:30", "playing": true, "position_ms": 30182, "editor_foreground": false, "caret": 5266, "endpoints": 0, "elapsed": 870.002}
+{"event": "sample", "s": 927.287, "track": "Desktop B", "time": "10:01", "playing": true, "position_ms": 29009, "editor_foreground": false, "caret": 5446, "endpoints": 0, "elapsed": 900.002}
+{"event": "sample", "s": 957.288, "track": "Desktop B", "time": "09:30", "playing": true, "position_ms": 27829, "editor_foreground": false, "caret": 5626, "endpoints": 0, "elapsed": 930.002}
+{"event": "sample", "s": 987.287, "track": "Desktop B", "time": "09:01", "playing": true, "position_ms": 26651, "editor_foreground": false, "caret": 5806, "endpoints": 0, "elapsed": 960.002}
+{"event": "sample", "s": 1017.288, "track": "Desktop B", "time": "08:31", "playing": true, "position_ms": 25477, "editor_foreground": false, "caret": 5986, "endpoints": 0, "elapsed": 990.002}
+{"event": "sample", "s": 1047.288, "track": "Desktop B", "time": "08:00", "playing": true, "position_ms": 24301, "editor_foreground": false, "caret": 6166, "endpoints": 0, "elapsed": 1020.002}
+{"event": "sample", "s": 1077.288, "track": "Desktop B", "time": "07:30", "playing": true, "position_ms": 23201, "editor_foreground": false, "caret": 6346, "endpoints": 0, "elapsed": 1050.002}
+{"event": "sample", "s": 1107.288, "track": "Desktop B", "time": "07:00", "playing": true, "position_ms": 22034, "editor_foreground": false, "caret": 6526, "endpoints": 0, "elapsed": 1080.002}
+{"event": "sample", "s": 1137.289, "track": "Desktop B", "time": "06:30", "playing": true, "position_ms": 20867, "editor_foreground": false, "caret": 6706, "endpoints": 0, "elapsed": 1110.002}
+{"event": "sample", "s": 1167.287, "track": "Desktop B", "time": "06:00", "playing": true, "position_ms": 19691, "editor_foreground": false, "caret": 6887, "endpoints": 0, "elapsed": 1140.001}
+{"event": "sample", "s": 1197.286, "track": "Desktop B", "time": "05:30", "playing": true, "position_ms": 18521, "editor_foreground": false, "caret": 7067, "endpoints": 0, "elapsed": 1170.001}
+{"event": "sample", "s": 1227.287, "track": "Desktop B", "time": "05:00", "playing": true, "position_ms": 17354, "editor_foreground": false, "caret": 7247, "endpoints": 0, "elapsed": 1200.001}
+{"event": "sample", "s": 1257.287, "track": "Desktop B", "time": "04:30", "playing": true, "position_ms": 16177, "editor_foreground": false, "caret": 7427, "endpoints": 0, "elapsed": 1230.002}
+{"event": "sample", "s": 1287.287, "track": "Desktop B", "time": "04:00", "playing": true, "position_ms": 15006, "editor_foreground": false, "caret": 7607, "endpoints": 0, "elapsed": 1260.001}
+{"event": "sample", "s": 1317.288, "track": "", "time": "03:30", "playing": true, "position_ms": 13840, "editor_foreground": false, "caret": 7787, "endpoints": 0, "elapsed": 1290.003}
+{"event": "sample", "s": 1347.286, "track": "", "time": "03:00", "playing": true, "position_ms": 12656, "editor_foreground": false, "caret": 7967, "endpoints": 0, "elapsed": 1320.001}
+{"event": "sample", "s": 1377.287, "track": "Desktop B", "time": "02:30", "playing": true, "position_ms": 11485, "editor_foreground": false, "caret": 8147, "endpoints": 0, "elapsed": 1350.002}
+{"event": "sample", "s": 1407.287, "track": "Desktop B", "time": "02:00", "playing": true, "position_ms": 10305, "editor_foreground": false, "caret": 8327, "endpoints": 0, "elapsed": 1380.002}
+{"event": "sample", "s": 1437.286, "track": "Desktop B", "time": "01:30", "playing": true, "position_ms": 9136, "editor_foreground": false, "caret": 8507, "endpoints": 0, "elapsed": 1410.002}
+{"event": "sample", "s": 1467.287, "track": "Desktop B", "time": "01:00", "playing": true, "position_ms": 7969, "editor_foreground": false, "caret": 8687, "endpoints": 0, "elapsed": 1440.002}
+{"event": "sample", "s": 1497.286, "track": "Desktop B", "time": "00:30", "playing": true, "position_ms": 6795, "editor_foreground": false, "caret": 8867, "endpoints": 0, "elapsed": 1470.002}
+{"event": "code", "s": 1522.287, "expected_characters": 9018, "actual_characters": 511, "exact_text": false, "parsed": false, "caret": [9018, 9018], "edits": 300, "caret_ok": 300, "foreground_edits": 18, "island_foreground_edits": 0}
+{"event": "completion", "s": 1527.657, "track": "Focus complete", "time": "", "playing": true, "position_ms": 5994, "editor_foreground": false, "caret": 9018, "endpoints": 0, "elapsed": 1500.118, "found": true, "buttons": {"Dismiss focus completion": true, "Extend focus by 5 minutes": true}, "size": [330, 55]}
+{"event": "double extend", "s": 1528.163, "track": "Desktop B", "time": "05:00", "playing": true, "position_ms": 6499, "editor_foreground": false, "caret": 9018, "endpoints": 0, "elapsed": 0.501}
+{"event": "sample", "s": 1557.662, "track": "Desktop B", "time": "04:31", "playing": true, "position_ms": 4824, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 30.0}
+{"event": "sample", "s": 1587.663, "track": "Desktop B", "time": "04:01", "playing": true, "position_ms": 3723, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 60.0}
+{"event": "sample", "s": 1617.663, "track": "Desktop B", "time": "03:31", "playing": true, "position_ms": 2558, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 90.0}
+{"event": "sample", "s": 1647.662, "track": "Desktop B", "time": "03:01", "playing": true, "position_ms": 1384, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 120.0}
+{"event": "sample", "s": 1677.663, "track": "Desktop B", "time": "02:31", "playing": true, "position_ms": 217, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 150.0}
+{"event": "sample", "s": 1707.662, "track": "Desktop B", "time": "02:01", "playing": true, "position_ms": 30216, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 180.0}
+{"event": "sample", "s": 1737.662, "track": "Desktop B", "time": "01:31", "playing": true, "position_ms": 29050, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 210.0}
+{"event": "sample", "s": 1767.662, "track": "Desktop B", "time": "01:01", "playing": true, "position_ms": 27883, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 240.0}
+{"event": "sample", "s": 1797.665, "track": "Desktop B", "time": "00:31", "playing": true, "position_ms": 26709, "editor_foreground": false, "caret": 9018, "endpoints": 0, "extension": 270.001}
+{"event": "completion", "s": 1828.033, "track": "Focus complete", "time": "", "playing": true, "position_ms": 25907, "editor_foreground": false, "caret": 9018, "endpoints": 0, "elapsed": 300.114, "found": true, "buttons": {"Dismiss focus completion": true, "Extend focus by 5 minutes": true}, "size": [330, 55]}
+{"event": "done", "s": 1828.539, "track": "Desktop B", "time": "", "playing": true, "position_ms": 26413, "editor_foreground": false, "caret": 9018, "endpoints": 0}
+{"event": "session closed", "s": 1831.1, "shown": "", "time": "24:58", "size": [330, 45]}
+{"event": "exit", "s": 1831.751, "tray_exit": true, "status": 0, "window": false, "tray": false, "app_files": ["skins\\Monochrome\\skin.toml", "skins\\Obsidian\\skin.toml", "skins\\active.txt"], "finished": "2026-12-25T01:15:12+0530"}
