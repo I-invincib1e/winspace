@@ -1,6 +1,11 @@
 # Run with Windows PowerShell on an interactive desktop after cargo build --release.
 # Only invokes controls that belong to this test's island and focus timer.
-param([string]$Executable, [ValidateRange(1,100)][int]$Cycles = 1, [switch]$PrivateDesktop)
+param(
+    [string]$Executable,
+    [ValidateRange(1,100)][int]$Cycles = 1,
+    [switch]$PrivateDesktop,
+    [ValidateSet('Monochrome','Obsidian')][string]$Skin = 'Monochrome'
+)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
@@ -29,7 +34,8 @@ if ($PrivateDesktop) {
 $local = Join-Path $target ('m4-uia-' + [guid]::NewGuid())
 $folder = Join-Path $local 'INVIsland\skins'
 [void][System.IO.Directory]::CreateDirectory($folder)
-[System.IO.File]::WriteAllText((Join-Path $folder 'active.txt'), 'Monochrome')
+[System.IO.File]::WriteAllText((Join-Path $folder 'active.txt'), $Skin)
+Write-Host "Testing $Skin"
 $start.EnvironmentVariables['LOCALAPPDATA'] = $local
 $app = [System.Diagnostics.Process]::Start($start)
 $window = [IntPtr]::Zero
@@ -92,6 +98,9 @@ try {
         $limit = [Diagnostics.Stopwatch]::StartNew()
         do {
             $buttons = @(Read-Panel)
+            # Read the shell last. During expansion it can grow between
+            # queries, but it must already contain every sampled control.
+            $shell = $root.Current.BoundingRectangle
             $found = $null
             foreach ($button in $buttons) {
                 if ($null -eq $button) {throw "null element returned for $Expected"}
@@ -99,6 +108,7 @@ try {
                 if ($info.ControlType -ne [System.Windows.Automation.ControlType]::Button -or
                     !$info.Name -or $info.BoundingRectangle.IsEmpty -or
                     $info.BoundingRectangle.Width -le 0 -or $info.BoundingRectangle.Height -le 0 -or
+                    !$shell.Contains($info.BoundingRectangle) -or
                     ($info.IsEnabled -ne $info.IsKeyboardFocusable)) {
                     throw ("Waiting for {0}, got role={1} name={2} bounds={3} enabled={4} focusable={5} count={6}" -f
                         $Expected,$info.ControlType.ProgrammaticName,$info.Name,$info.BoundingRectangle,
@@ -133,7 +143,11 @@ try {
             }
         }
         Invoke-BodyClick
-        Start-Sleep -Milliseconds 90
+        if ($Skin -eq 'Obsidian') {
+            Start-Sleep -Milliseconds 240
+        } else {
+            Start-Sleep -Milliseconds 90
+        }
         if (@(Read-Panel | Where-Object { $_.Cached.Name -like '*timer*' }).Count) {
             throw "Pin did not release after cycle $cycle"
         }

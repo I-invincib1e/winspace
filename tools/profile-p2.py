@@ -494,6 +494,40 @@ def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w
     )
 
 
+def measure_cover(runner, dpi, cycles):
+    runner.wait_layout(f"dpi {dpi}", 264)
+    trial = run_open_close(runner, cycles, 264, 372, use_stdin=True)
+    if trial["dpi_values"] != [dpi]:
+        raise RuntimeError(f"Unexpected DPI during {dpi} trial")
+    if trial["cover_frames"] != trial["phases"]["total_us"]["n"]:
+        raise RuntimeError(f"Missing cover at {dpi} DPI")
+    return trial
+
+
+def compare_renderers(before, after, environment):
+    """Repeat the same synthetic scene in both orders with fresh processes."""
+    runs = []
+    for label, exe in [("A", before), ("B", after), ("B", after), ("A", before)]:
+        print(f"Render comparison {len(runs) + 1}/4 ({label})...", flush=True)
+        r = IslandRunner(exe)
+        try:
+            sleep(0.4)
+            r.send("track 1 1 1 1")
+            r.wait_layout("timer start", 264)
+            native = environment["dpi"]
+            trials = {
+                str(dpi): measure_cover(r, dpi, 30 if dpi == native else 15)
+                for dpi in sorted({96, 120, 144, native})
+            }
+            r.wait_layout(f"dpi {native}", 264)
+            r.wait_layout("skin monochrome", 264)
+            trials["monochrome"] = run_open_close(r, 30, 264, 372, use_stdin=True)
+            runs.append(dict(build=label, trials=trials))
+        finally:
+            r.close()
+    return runs
+
+
 def run_idle_on(r: IslandRunner, warmup_s: int, idle_s: int):
     sleep(warmup_s)
     f0, p0 = r.counts()
@@ -680,6 +714,16 @@ def run_track_mid_resize(runner: IslandRunner, cycles: int):
 def print_summary(path: Path):
     data = json.loads(path.read_text(encoding="utf-8"))
     print("Environment:", data.get("environment"))
+    if "runs" in data:
+        for run in data["runs"]:
+            for name, trial in run["trials"].items():
+                expanded = trial["settled_expanded_phases"]
+                medians = {
+                    key: expanded[key]["median"]
+                    for key in ("total_us", "backdrop_us", "shapes_us", "text_us")
+                }
+                print(run["build"], name, "motion", trial["motion"], "expanded medians", medians)
+        return
     print("Launches ms:", data.get("launches_ms"), "median:", data.get("launch_median_ms"))
     for name, sec in data.items():
         if not isinstance(sec, dict) or name == "environment":
@@ -706,11 +750,23 @@ def print_summary(path: Path):
                         print(f"    {k:12s} med={v['median']:8.1f} mean={v['mean']:8.1f} p95={v['p95']:8.1f} max={v['max']:8.1f}")
 
 
+def save_report(report, output):
+    report["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"Saved Phase 2 profile report to {output}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile_exe", type=Path)
     parser.add_argument("output", type=Path, nargs="?")
-    parser.add_argument("--baseline-exe", type=Path, default=None)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--baseline-exe", type=Path, default=None)
+    mode.add_argument(
+        "--compare-exe", type=Path,
+        help="Compare two profile builds in A, B, B, A order (render workloads only)",
+    )
     parser.add_argument("--idle-seconds", type=int, default=300)
     parser.add_argument("--warmup-seconds", type=int, default=60)
     parser.add_argument("--summarize", action="store_true")
@@ -732,6 +788,12 @@ def main():
         profile_exe=str(profile_exe),
         profile_sha256=hashlib.sha256(profile_exe.read_bytes()).hexdigest(),
     )
+    if args.compare_exe:
+        other = args.compare_exe.resolve(strict=True)
+        report["compare_sha256"] = hashlib.sha256(other.read_bytes()).hexdigest()
+        report["runs"] = compare_renderers(profile_exe, other, report["environment"])
+        save_report(report, args.output)
+        return
 
     # 1. Baseline parity check on untouched RC3 (if supplied) vs profile build
     if args.baseline_exe:
@@ -768,11 +830,11 @@ def main():
 
         # 3c. 30 cycles Music+Focus (264x36 <-> 372x144) Obsidian
         print("  30 cycles Music+Focus+Cover (Obsidian)...", flush=True)
-        report["cycles_30_media_focus_obsidian"] = run_open_close(r, 30, 264, 372, use_stdin=True)
+        report["cycles_30_media_focus_obsidian"] = measure_cover(r, report["environment"]["dpi"], 30)
 
         # 3d. 100 expansions Music+Focus (264x36 <-> 372x144) Obsidian
         print("  100 expansions Music+Focus+Cover (Obsidian)...", flush=True)
-        report["expansions_100_media_focus_obsidian"] = run_open_close(r, 100, 264, 372, use_stdin=True)
+        report["expansions_100_media_focus_obsidian"] = measure_cover(r, report["environment"]["dpi"], 100)
 
         # 3e. Timer ticks across Compact Music+Focus, Expanded, and Compact Focus-only
         print("  Timer ticks...", flush=True)
@@ -805,17 +867,10 @@ def main():
         # The final track-change trial requests a placeholder. Restore the
         # cover explicitly before measuring the artwork workload.
         r.wait_layout("track 1 1 1 1", 264)
-        dpi_results = {}
-        for dpi_val in (96, 120, 144):
-            r.wait_layout(f"dpi {dpi_val}", 264)
-            trial = run_open_close(r, 15, 264, 372, use_stdin=True)
-            if trial["dpi_values"] != [dpi_val]:
-                raise RuntimeError(f"Unexpected DPI during {dpi_val} trial")
-            if trial["cover_frames"] != trial["phases"]["total_us"]["n"]:
-                raise RuntimeError(f"Missing cover at {dpi_val} DPI")
-            dpi_results[str(dpi_val)] = trial
+        report["dpi_comparison_media_focus"] = {
+            str(dpi): measure_cover(r, dpi, 15) for dpi in (96, 120, 144)
+        }
         r.wait_layout(f"dpi {report['environment']['dpi']}", 264)
-        report["dpi_comparison_media_focus"] = dpi_results
 
         # 3i. Monochrome skin comparison (solid surface, no artwork, instant transitions -> compare render cost)
         print("  Monochrome comparison...", flush=True)
@@ -842,11 +897,7 @@ def main():
             lr.close()
         sleep(0.2)
     report["launch_median_ms"] = round(statistics.median(report["launches_ms"]), 2)
-    report["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"Saved Phase 2 profile report to {args.output}", flush=True)
+    save_report(report, args.output)
 
 
 if __name__ == "__main__":

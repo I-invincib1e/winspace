@@ -387,22 +387,50 @@ impl Raster<'_> {
         self.shade_rounded(rect, radius, sample);
     }
 
+    fn solid_backdrop(&mut self, radius: f32, bg: Rgb) {
+        let (w, h) = (self.width as f32, self.height as f32);
+        let opaque = store([bg[0], bg[1], bg[2], 1.]);
+        self.pixels.fill(opaque);
+        // Only the four corners can have partial coverage. Mirror their
+        // antialiasing, including fully transparent pixels outside the shell.
+        for row in 0..radius.ceil() as usize {
+            let y = row as f32 + 0.5;
+            for col in 0..radius.ceil() as usize {
+                let x = col as f32 + 0.5;
+                let depth = rounded_depth(x, y, w, h, radius);
+                if depth >= 0.5 {
+                    break;
+                }
+                let a = (depth + 0.5).max(0.);
+                let pixel = store([bg[0] * a, bg[1] * a, bg[2] * a, a]);
+                for y in [row, self.height - 1 - row] {
+                    let offset = y * self.width;
+                    self.pixels[offset + col] = pixel;
+                    self.pixels[offset + self.width - 1 - col] = pixel;
+                }
+            }
+        }
+    }
+
+    pub fn backdrop(&mut self, radius: f32, ambient: Ambient) {
+        let radius = radius.clamp(0., self.width.min(self.height) as f32 * 0.5);
+        if self.skin.solid_surface() {
+            self.solid_backdrop(radius, channels(self.skin.background));
+            return;
+        }
+        self.glass_backdrop::<true>(radius, ambient);
+    }
+
     /// Separate each broad highlight into horizontal and vertical falloff.
     /// This keeps exponentials out of the per-pixel path during resizes.
-    pub fn backdrop(&mut self, radius: f32, ambient: Ambient) {
+    fn glass_backdrop<const FAST_INTERIOR: bool>(&mut self, radius: f32, ambient: Ambient) {
         let (w, h) = (self.width as f32, self.height as f32);
         let dip = self.dip;
         let bg = channels(self.skin.background);
         let fg = channels(self.skin.foreground);
         let light = light_theme(self.skin.background);
-        let solid = self.skin.solid_surface();
-        let opacity = if solid {
-            1.
-        } else if light {
-            0.972
-        } else {
-            0.945
-        };
+        let opacity = if light { 0.972 } else { 0.945 };
+        let rim_width = (3.5 * dip).max(0.5);
         let primary = ambient.primary_gain;
         let secondary = ambient.secondary_gain;
         let columns: Vec<_> = (0..self.width)
@@ -431,37 +459,56 @@ impl Raster<'_> {
             let key = (-3.2 * v * v).exp();
             let fill = (-3.6 * (1. - v).powi(2)).exp();
             let spill = (-8. * v).exp();
-            for (col, (pixel, &(left, right, spot))) in line.iter_mut().zip(&columns).enumerate() {
+            let tint = |(left, right, spot): (f32, f32, f32)| {
+                let c = mix(base, ambient.primary, left * key);
+                let c = mix(c, ambient.secondary, right * fill);
+                mix(c, white(), spill * (0.026 + 0.07 * spot))
+            };
+            let shade = |col: usize, mut c: Rgb, alpha: f32| {
+                let grain = (hash(col as i32, row as i32) - 0.5) * 2.;
+                for channel in &mut c {
+                    *channel += grain;
+                }
+                store([c[0] * alpha, c[1] * alpha, c[2] * alpha, alpha])
+            };
+            // Beyond both the rounded corners and the lit rim, coverage is
+            // exactly one. Keep distance and normal evaluation at the edges.
+            let edge = radius.max(rim_width).ceil() as usize;
+            let (start, end) =
+                if FAST_INTERIOR && y.min(h - y) >= rim_width && edge * 2 < self.width {
+                    (edge, self.width - edge)
+                } else {
+                    (0, 0)
+                };
+            for (i, (pixel, &column)) in line[start..end]
+                .iter_mut()
+                .zip(&columns[start..end])
+                .enumerate()
+            {
+                *pixel = shade(start + i, tint(column), opacity);
+            }
+            for col in (0..start).chain(end..self.width) {
                 let x = col as f32 + 0.5;
                 let depth = rounded_depth(x, y, w, h, radius);
                 if depth <= -0.5 {
-                    *pixel = 0;
+                    line[col] = 0;
                     continue;
                 }
-                let mut c = bg;
-                if !solid {
-                    c = mix(base, ambient.primary, left * key);
-                    c = mix(c, ambient.secondary, right * fill);
-                    c = mix(c, white(), spill * (0.026 + 0.07 * spot));
-                    if depth < 3.5 * dip {
-                        let lightness = lit(rounded_normal(x, y, w, h, radius));
-                        let distance = depth / dip;
-                        let rim = 1. - smoothstep(0., 1.45, distance);
-                        let sheen = 1. - smoothstep(0., 3.5, distance);
-                        c = mix(c, white(), sheen * lightness * 0.075);
-                        c = mix(
-                            c,
-                            if light { fg } else { white() },
-                            rim * (0.10 + lightness * if light { 0.12 } else { 0.39 }),
-                        );
-                    }
-                    let grain = (hash(col as i32, row as i32) - 0.5) * 2.;
-                    for channel in &mut c {
-                        *channel += grain;
-                    }
+                let mut c = tint(columns[col]);
+                if depth < 3.5 * dip {
+                    let lightness = lit(rounded_normal(x, y, w, h, radius));
+                    let distance = depth / dip;
+                    let rim = 1. - smoothstep(0., 1.45, distance);
+                    let sheen = 1. - smoothstep(0., 3.5, distance);
+                    c = mix(c, white(), sheen * lightness * 0.075);
+                    c = mix(
+                        c,
+                        if light { fg } else { white() },
+                        rim * (0.10 + lightness * if light { 0.12 } else { 0.39 }),
+                    );
                 }
                 let alpha = opacity * (depth + 0.5).min(1.);
-                *pixel = store([c[0] * alpha, c[1] * alpha, c[2] * alpha, alpha]);
+                line[col] = shade(col, c, alpha);
             }
         }
     }
@@ -1002,6 +1049,50 @@ impl Raster<'_> {
                 over(&mut d, [0., 0., 0.], cast);
                 over(&mut d, ink, coverage);
                 self.pixels[line + col as usize] = blend_pixel(base, store(d), self.blend);
+            }
+        }
+    }
+}
+
+#[test]
+fn scanlines_match_per_pixel_coverage_and_tint() {
+    use crate::skin::Preset;
+
+    let mut solid = Skin::parse(Preset::Monochrome.source()).unwrap();
+    solid.background = Color(0x354761);
+    solid.foreground = Color(0xaaaabe);
+    assert!(solid.solid_surface());
+    let mut light = Skin::default();
+    std::mem::swap(&mut light.background, &mut light.foreground);
+    for skin in [solid, Skin::default(), light] {
+        for (width, height, dip) in [(17, 9, 1.), (120, 35, 1.25), (558, 216, 1.5)] {
+            for radius in [0., 3., 14.5, 32.] {
+                let mut pixels = vec![0xdeadbeef; width * height];
+                let mut raster = Raster {
+                    pixels: &mut pixels,
+                    width,
+                    height,
+                    dip,
+                    skin: &skin,
+                    origin: POINT::default(),
+                    blend: 1.,
+                };
+                let ambient = Ambient::new(None, &skin);
+                raster.backdrop(radius, ambient);
+                let actual = raster.pixels.to_vec();
+                if skin.solid_surface() {
+                    let [r, g, b] = channels(skin.background);
+                    for (i, pixel) in raster.pixels.iter_mut().enumerate() {
+                        let x = (i % width) as f32 + 0.5;
+                        let y = (i / width) as f32 + 0.5;
+                        let depth = rounded_depth(x, y, width as f32, height as f32, radius);
+                        let a = (depth + 0.5).clamp(0., 1.);
+                        *pixel = store([r * a, g * a, b * a, a]);
+                    }
+                } else {
+                    raster.glass_backdrop::<false>(radius, ambient);
+                }
+                assert!(actual == raster.pixels, "{width}×{height}, radius {radius}");
             }
         }
     }
