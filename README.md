@@ -57,5 +57,5 @@ powershell -NoProfile -File tools/package-m5.ps1
 
 - **Requirements & Plan:** [docs/PRD.md](docs/PRD.md) · [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md)
 - **Current Status & Handoff:** [docs/HANDOFF.md](docs/HANDOFF.md) · [docs/RC3-acceptance.md](docs/RC3-acceptance.md) · [docs/DECISIONS.md](docs/DECISIONS.md)
-- **Phase 2 Roadmap & Research:** [docs/PHASE-2.md](docs/PHASE-2.md) · [docs/PHASE-2-research.md](docs/PHASE-2-research.md)
+- **Phase 2 & Option C Assistant:** [docs/PHASE-2.md](docs/PHASE-2.md) · [docs/PHASE-2-research.md](docs/PHASE-2-research.md) · [docs/OPTION-C-SPEC.md](docs/OPTION-C-SPEC.md)
 - **Milestone History & Daily Log:** [docs/milestones/](docs/milestones/M5-rc3-ui.md) · [docs/milestones/M5-daily-review.md](docs/milestones/M5-daily-review.md)

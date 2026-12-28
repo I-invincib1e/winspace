@@ -1,5 +1,13 @@
 # INV Island decisions
 
+## Phase 3 · 28 December 2026 · Phase 2 closed; Option C lean assistant spec
+
+Invi considered Phase 2 complete (`5fb8fbb`) and directed moving to **Option C** with a lean specification before writing code, structured for **4 parallel agents**. See [OPTION-C-SPEC.md](OPTION-C-SPEC.md).
+
+- **Zero new Cargo crates:** Gate everything under `--features assistant` using only already-cached `windows` `0.62.2` (`Win32_Media_Audio`, `Media_SpeechSynthesis`, `Win32_Graphics_Dxgi`, `Win32_Graphics_Direct3D11`, `Win32_Networking_WinHttp`, plus existing UIA/imaging/GDI/OLE) and `windows-sys` `0.61.2` (`Win32_UI_Input_KeyboardAndMouse`), with dedicated worker threads + `mpsc` instead of an async runtime.
+- **Frozen v1 scope (~1,400–1,800 LOC target):** Explicit push-to-talk WASAPI capture (`<= 30 s`), on-demand DXGI/GDI screen capture (`<= 1280 px` JPEG excluding INV Island's HWND), foreground UIA tree (`<= 40` nodes, passwords redacted), typed `SendInput` actions + click-through mint target reticle, minimal RFC-8259 JSON + WinHTTP OpenAI-compatible/Gemini providers, and `PolicyEngine` approval gate (`Observe` / `Confirm` / `Blocked`) + `Esc` abort. No always-on mic, background screenshot polling, arbitrary shell execution tool, or disk chat history.
+- **4-agent partition:** Coordinator defines Cargo features and `src/assistant/mod.rs` first; then 4 parallel agents build `voice.rs`, `vision.rs`, `control.rs` + `overlay.rs`, and `json.rs` + `provider.rs` + `policy.rs` on disjoint files before UI card integration.
+
 ## Phase 2 · 28 December 2026 · Opt-in workspace cards (`--cards`: Activity, Controls, Shelf, Notes)
 
 Invi chose to build out the opt-in `--cards` workspace ([P2-4-cards.md](milestones/P2-4-cards.md)), adding **File Shelf**, **Quick Note**, compact jump chips, and a transient **Media Pulse** HUD alongside **Activity** (`Quick Hide`) and **Controls** (`Volume mixer` / `Bluetooth`). Launch without `--cards` and `--test-focus-5m` retain the original `0.1` layout.

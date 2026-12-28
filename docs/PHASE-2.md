@@ -1,6 +1,9 @@
 # INV Island · Phase 2
 
-**Phase 2 · Skydive, motion and P2.3 rendering verified · P2.4 opt-in cards under review**
+**Phase 2 · Marked complete by owner (28 December 2026) · Transitioning to [Option C Spec](OPTION-C-SPEC.md)**
+
+> [!NOTE]
+> On 28 December 2026, Invi closed Phase 2 after `5fb8fbb` (`P2.0–P2.4` implemented and verified across unit, offscreen, and private-desktop UIA suites) to move directly to **Option C** ([OPTION-C-SPEC.md](OPTION-C-SPEC.md)). Live `--cards` interactive smoke, `P2.5` comparison/packaging, the [five-day review](milestones/M5-daily-review.md), and remaining physical `0.1` acceptance gates remain open on paper and can be revisited before tagging `0.1.0` or `0.2`.
 
 **Open Skydive** is available in the [opt-in Windows tray build](milestones/P2-skydive.md). Invi confirmed the live menu launches it directly. This is the only assistant integration in scope. Keep the compact island dedicated to playback and focus. Opening an external app always takes an explicit command.
 

@@ -1,10 +1,10 @@
 # INV Island 0.1 implementation plan
 
-**25 December 2026** · The [M5 Windows RC3 candidate](milestones/M5-rc3-ui.md) is built. [Release acceptance](RC3-acceptance.md) remains open. See the [handoff](HANDOFF.md) and [five-session review](milestones/M5-daily-review.md).
+**28 December 2026** · [M5 Windows RC3](milestones/M5-rc3-ui.md) and [Phase 2](PHASE-2.md) (`P2.0–P2.4`, `5fb8fbb`) are complete per owner sign-off, with physical hardware/5-day gates tracked in [RC3 acceptance](RC3-acceptance.md) and [five-session review](milestones/M5-daily-review.md). Next up is **Option C** — see [OPTION-C-SPEC.md](OPTION-C-SPEC.md) and the [current handoff](HANDOFF.md).
 
-The [product requirements](PRD.md) define the release. The milestone sequence below describes the original plan. Resume at M5 using the current handoff.
+The [product requirements](PRD.md) define the 0.1 release. The milestone sequence below describes the original 0.1 build plan.
 
-The [Phase 2 plan](PHASE-2.md) covers animation, optimization and Mac-inspired controls. The [Skydive pilot](milestones/P2-skydive.md) is opt-in and separate from 0.1. Refer to the [research](PHASE-2-research.md) and five real coding sessions when choosing additional features.
+The [Phase 2 plan](PHASE-2.md) covered animation, optimization and Mac-inspired controls (`--cards` and [Skydive](milestones/P2-skydive.md)), and [OPTION-C-SPEC.md](OPTION-C-SPEC.md) scopes the native Rust voice/vision/control assistant (`--features assistant`).
 
 ## Milestone sequence
 
