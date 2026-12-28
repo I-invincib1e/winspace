@@ -27,7 +27,7 @@ flowchart TD
 | P2.1 · Profile | Use the same hardware, scale, power mode, release settings and workload for baseline and changes. Add opt-in timings around geometry, rasterization, text and submission. Count allocations and GDI handles. | [Baseline recorded](milestones/P2-1-profile.md) ([raw JSON](evidence/phase2/p2-1-baseline.json)). CPU, memory, allocations, GDI handles and frame intervals measured across idle, 30 open/close cycles, 100 expansions, timer ticks, track changes, rapid reversals and 100%/125%/150% DPI. |
 | P2.2 · Motion | Retarget the [resize](../src/desktop/geometry.rs), crossfade [native layers](../src/desktop/paint.rs) and schedule [frame deadlines](../src/desktop/mod.rs) against display cadence. | [Native frame samples and submission timings](milestones/P2-2-motion.md) at 100%, 125% and 150%. Check perceived motion and displayed frames separately. |
 | P2.3 · Optimize | Start with the largest measured cost. Try one change per comparison. Keep only repeatable improvements. | [Backdrop comparison](milestones/P2-2-motion.md) and [P2.3 stall, text, artwork, and control optimizations](milestones/P2-3-optimize.md) recorded (`text_us` `1.1 ms -> 3–4 µs` paired, artwork/controls/Frame-1 anchor headless pixel-exact verified). |
-| P2.4 · Quick controls | [Opt-in cards](milestones/P2-4-cards.md) add Quick Hide and two Windows Settings shortcuts to pinned detail. | Compare each action against the [daily log](milestones/M5-daily-review.md). Check real use with both skins, keyboard, mouse, reduced motion and Flow Launcher. |
+| P2.4 · Quick controls | [Opt-in cards](milestones/P2-4-cards.md) wire Activity (`Quick Hide`), Controls (Windows Volume mixer & Bluetooth), OLE `Shelf`, `Quick note`, jump chips, and `MediaPulse` under `--cards`. | Compare each action against the [daily log](milestones/M5-daily-review.md). Test live desktop interactions (OLE drag/drop, clipboard, Settings handoff, lock wipe) with both skins, keyboard, mouse, reduced motion, and Flow Launcher. |
 | P2.5 · Release review | Run the original R1–R10 checks on the candidate, including local operation with no assistant installed. Keep launch actions separate from offline workloads. | Record build identity, before/after results, observed regressions, owner decision and rollback instructions. |
 
 ## Motion and rendering contract
@@ -103,15 +103,15 @@ Work in small commits on the accepted baseline. Attach the build ID, commands, e
 
 ## P2.4 cards and other control experiments
 
-Invi selected Quick Hide and Windows audio settings for the first [cards pilot](milestones/P2-4-cards.md). Launch with `--cards` and pin the panel. Quick Focus remains a proposal. The five-session review still governs promotion.
+The [opt-in `--cards` pilot](milestones/P2-4-cards.md) (`2b690bf`) wires **Activity** (`Quick Hide`), **Controls** (`Volume mixer` & `Bluetooth`), **File Shelf**, **Quick Note**, compact jump chips, and **Media Pulse** behind `--cards`. **Quick Focus** remains a separate proposal, and the [five-session review](milestones/M5-daily-review.md) still governs promotion into default `0.2`.
 
-**Audio.** Use a closed set of Windows Settings destinations. Open Volume mixer or Bluetooth only on selection. Test unavailable handlers, focus handoff and access with the keyboard. Add no device polling or global audio hooks.
+**Audio.** Uses a closed set of Windows Settings destinations (`ms-settings:apps-volume`, `ms-settings:bluetooth`) via `ShellExecuteW` only on click. No device polling or global audio hooks.
 
-**Quick Hide.** Reuse `Event::HideForTenMinutes` from the [tray handler](../src/desktop/mod.rs). Show one “Hide 10 min” action only in pinned or keyboard detail. Keep hover geometry stable and the maximum height at 200 DIP. Test immediate pass-through, Escape and focus restoration, early Show and timer expiry while hidden. If the ten minutes end during full screen, wait until suppression clears to display anything.
+**Quick Hide.** Reuses `Event::HideForTenMinutes` from the [tray handler](../src/desktop/mod.rs) with a “Hide 10 min” button in the pinned/keyboard card bar.
 
-**File shelf.** Start in a disposable window with synthetic files. Verify OLE initialization, message handling and cleanup against the [Windows research](PHASE-2-research.md). Accept one explicitly dropped local file reference only on a visible target. Refuse unsafe or ambiguous paths, remote and virtual items, directories and links. Provide an explicit keyboard equivalent before an island trial. Reveal in Explorer only on request. Clear on removal, lock or exit. Never monitor the clipboard, transfer bytes, display a path in compact mode or log paths. Test cancelled drags, missing files and transparent corners. Stop if safe local handling, focus or cancellation cannot be demonstrated. This experiment needs a separate product decision before integration.
+**File Shelf & Quick Note.** Implemented behind `--cards` in [shelf.rs](../src/desktop/shelf.rs), [clipboard.rs](../src/desktop/clipboard.rs), and [workspace.rs](../src/desktop/panel/workspace.rs): OLE `RegisterDragDrop` / `CF_HDROP` accepts one regular fixed-drive local file per drop, explicit **Paste file** / **Paste** / **Copy** replace clipboard monitoring, **Reveal** uses `SHOpenFolderAndSelectItems`, and both Shelf and Note wipe immediately on lock (`WTS_SESSION_LOCK`) or exit. Live desktop drag-and-drop and Settings handoff checks remain open.
 
-Defer notes, notifications, calendar, battery alerts, agent status, live lyrics, scripting and extra islands. Flow Launcher retains search and commands. Reconsider these only with a specific repeated task and a privacy review.
+Defer calendar, notifications, battery alerts, agent status, live lyrics, scripting and extra islands. Flow Launcher retains search and commands.
 
 ## P2.5 comparison and release criteria
 

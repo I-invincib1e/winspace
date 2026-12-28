@@ -1,10 +1,12 @@
 # INV Island decisions
 
-## Phase 2 · 28 December 2026 · Opt-in cards for Quick Hide and Windows Settings
+## Phase 2 · 28 December 2026 · Opt-in workspace cards (`--cards`: Activity, Controls, Shelf, Notes)
 
-Invi chose to continue the cards draft, starting with Quick Hide and Windows audio settings. The [P2.4 pilot](milestones/P2-4-cards.md) uses `--cards` and adds a footer only when pinned. Activity and Controls share the media row. Hide reuses the tray's ten-minute timer. The only settings actions request the native Volume mixer and Bluetooth pages. The host leaves device selection and volume changes to Windows.
+Invi chose to build out the opt-in `--cards` workspace ([P2-4-cards.md](milestones/P2-4-cards.md)), adding **File Shelf**, **Quick Note**, compact jump chips, and a transient **Media Pulse** HUD alongside **Activity** (`Quick Hide`) and **Controls** (`Volume mixer` / `Bluetooth`). Launch without `--cards` and `--test-focus-5m` retain the original `0.1` layout.
 
-Keep the compact, hover and five-minute diagnostic layouts unchanged. Leave the other draft cards and system integrations inactive. The [daily review](milestones/M5-daily-review.md) and a separate owner decision are still pending before any change to the default launch.
+- **File Shelf (`src/desktop/shelf.rs`):** Registers an apartment-threaded OLE `IDropTarget` (`RegisterDragDrop`) accepting only a single regular local file reference (`CF_HDROP`) on a fixed drive (`GetDriveTypeW == 3` and `\Device\HarddiskVolume`), rejecting UNC/device/relative paths, reparse points, offline files, shortcuts, and directories. **Reveal** selects the item in Explorer via `SHOpenFolderAndSelectItems` without shell execution, and shelf actions are guarded by `shelf_revision`.
+- **Quick Note & Clipboard (`src/desktop/clipboard.rs`, `src/lib.rs`):** Keeps an in-memory 2,000-byte UTF-8 scratchpad with caret navigation (`NoteEdit`), explicit button-driven **Paste** / **Copy** / **Clear** (no clipboard listeners), and an `ACQUIRING_FOCUS` guard in [mod.rs](../src/desktop/mod.rs) so reentrant `WM_KILLFOCUS` during `SetForegroundWindow`/`SetFocus` never aborts keyboard/note entry. Both **Shelf** and **Notes** wipe on `Event::Locked(true)` and `Event::Exit`.
+- **UIA transition retry (`tools/check-m4-uia.ps1`):** When a compact media button retires mid-`FindAll` during the `180 ms` transition (`ControlType` and `BoundingRectangle` uncached `null`), `Wait-PanelAction` retries within its `1.2 s` window instead of failing immediately.
 
 ## Phase 2 · 28 December 2026 · P2.3 stall diagnosis, CPU mask/artwork caching and frame anchoring
 

@@ -1,6 +1,6 @@
-[standard-obsidian]
+﻿[standard-obsidian]
 private desktop verified True
-sha256 e6cee54631793c9352466340003fb158200cff4df1cc7e05c2def36439487df5
+sha256 0ce77bad1dca50f370002ff484dfca22ce10cbadf32a37572d037ba35a073504
 Testing Obsidian
 Private desktop without Explorer tray: Unable to add the INV Island tray icon
 Cycle 1 passed Start / Pause / Resume / Cancel / Start
@@ -10,7 +10,7 @@ UI Automation checks passed
 
 [standard-monochrome]
 private desktop verified True
-sha256 e6cee54631793c9352466340003fb158200cff4df1cc7e05c2def36439487df5
+sha256 0ce77bad1dca50f370002ff484dfca22ce10cbadf32a37572d037ba35a073504
 Testing Monochrome
 Private desktop without Explorer tray: Unable to add the INV Island tray icon
 Cycle 1 passed Start / Pause / Resume / Cancel / Start
@@ -20,26 +20,26 @@ UI Automation checks passed
 
 [pilot-obsidian]
 private desktop verified True
-sha256 e6cee54631793c9352466340003fb158200cff4df1cc7e05c2def36439487df5
+sha256 0ce77bad1dca50f370002ff484dfca22ce10cbadf32a37572d037ba35a073504
 Testing Obsidian
 Private desktop without Explorer tray: Unable to add the INV Island tray icon
-Cycle 1 passed card navigation and audio shortcut discovery
+Cycle 1 passed Activity, Controls, Shelf, Notes input and clearing
 Cycle 1 passed Start / Pause / Resume / Cancel / Start
-Cycle 2 passed card navigation and audio shortcut discovery
+Cycle 2 passed Activity, Controls, Shelf, Notes input and clearing
 Cycle 2 passed Start / Pause / Resume / Cancel / Start
-Cycle 3 passed card navigation and audio shortcut discovery
+Cycle 3 passed Activity, Controls, Shelf, Notes input and clearing
 Cycle 3 passed timer sequence and Quick Hide
 UI Automation checks passed
 
 [pilot-monochrome]
 private desktop verified True
-sha256 e6cee54631793c9352466340003fb158200cff4df1cc7e05c2def36439487df5
+sha256 0ce77bad1dca50f370002ff484dfca22ce10cbadf32a37572d037ba35a073504
 Testing Monochrome
 Private desktop without Explorer tray: Unable to add the INV Island tray icon
-Cycle 1 passed card navigation and audio shortcut discovery
+Cycle 1 passed Activity, Controls, Shelf, Notes input and clearing
 Cycle 1 passed Start / Pause / Resume / Cancel / Start
-Cycle 2 passed card navigation and audio shortcut discovery
+Cycle 2 passed Activity, Controls, Shelf, Notes input and clearing
 Cycle 2 passed Start / Pause / Resume / Cancel / Start
-Cycle 3 passed card navigation and audio shortcut discovery
+Cycle 3 passed Activity, Controls, Shelf, Notes input and clearing
 Cycle 3 passed timer sequence and Quick Hide
 UI Automation checks passed

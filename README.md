@@ -37,7 +37,7 @@ Exit any running copy from the tray. Run the current source build from the repos
 cargo run --release --offline --locked -- --cards
 ```
 
-Click the island body to pin it or choose **Keyboard controls** in the tray. **Activity** keeps the focus timer handy. **Controls** opens shortcuts to Windows **Volume mixer** and **Bluetooth**. Either card offers **Hide 10 min**. Playback and the timer continue while hidden. Choose **Show** in the tray to return early.
+Click the island body to pin it or choose **Keyboard controls** in the tray. **Activity** keeps the focus timer and **Hide 10 min** handy, **Controls** opens shortcuts to Windows **Volume mixer** and **Bluetooth**, **Shelf** stages up to 8 local files via Explorer drag-and-drop or **Paste file**, and **Notes** provides an ephemeral 2,000-byte scratchpad (both wipe on lock or exit). Playback and the timer continue while hidden; choose **Show** in the tray to return early.
 
 Launch without `--cards` to return to the standard layout. The packaged RC3 stays unchanged. See the [preview and test results](docs/milestones/P2-4-cards.md).
 

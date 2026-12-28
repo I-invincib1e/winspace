@@ -120,9 +120,15 @@ try {
             # queries, but it must already contain every sampled control.
             $shell = $root.Current.BoundingRectangle
             $found = $null
+            $stale = $false
             foreach ($button in $buttons) {
                 if ($null -eq $button) {throw "null element returned for $Expected"}
                 $info = $button.Cached
+                if ($null -eq $info.ControlType -and !$info.Name -and
+                    ($null -eq $info.BoundingRectangle -or $info.BoundingRectangle.IsEmpty)) {
+                    $stale = $true
+                    break
+                }
                 if ($info.ControlType -ne [System.Windows.Automation.ControlType]::Button -or
                     !$info.Name -or $info.BoundingRectangle.IsEmpty -or
                     $info.BoundingRectangle.Width -le 0 -or $info.BoundingRectangle.Height -le 0 -or
@@ -134,7 +140,7 @@ try {
                 }
                 if ($info.Name -eq $Expected -and $info.IsEnabled) { $found = $button }
             }
-            if ($found) { return $found }
+            if (!$stale -and $found) { return $found }
             Start-Sleep -Milliseconds 15
         } while ($limit.ElapsedMilliseconds -lt 1200)
         throw "Missing $Expected after 1.2 s"
