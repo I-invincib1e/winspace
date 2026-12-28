@@ -162,9 +162,42 @@ try {
             # Inspect the Windows launch actions without opening Settings.
             $mixer = Wait-PanelAction 'Open Windows Volume Mixer'
             [void](Wait-PanelAction 'Open Windows Bluetooth settings')
-            Invoke-PanelButton (Wait-PanelAction 'Show Activity card')
+            Invoke-PanelButton (Wait-PanelAction 'Show File Shelf card')
             Wait-RetiredButton $mixer
-            Write-Host "Cycle $cycle passed card navigation and audio shortcut discovery"
+            $paste = Wait-PanelAction 'Paste one local file from Explorer'
+            Invoke-PanelButton (Wait-PanelAction 'Show Quick Note card')
+            Wait-RetiredButton $paste
+            $edit = Wait-PanelAction 'Edit quick note'
+            [void](Wait-PanelAction 'Paste clipboard into note')
+            # Send synthetic characters to this test HWND only. Never open the
+            # system clipboard, which is shared with the input desktop.
+            Start-Sleep -Milliseconds 230
+            Invoke-LocalClick $edit
+            for ($j=0; $j -lt 60 -and $root.Current.Name -notlike '*Esc to finish*'; $j++) {
+                Start-Sleep -Milliseconds 20
+            }
+            if ($root.Current.Name -notlike '*Esc to finish*') {
+                $active = (Read-Panel | ForEach-Object {$_.Cached.Name}) -join ', '
+                $focusFailed = $root.Current.Name -like '*Try tray*'
+                throw "Note did not enter editing mode. Focus declined $focusFailed. Available controls $active"
+            }
+            foreach ($ch in 'Test note'.ToCharArray()) {
+                [void][IslandProbe]::PostMessageW($window,258,[int]$ch,1)
+            }
+            # Wait for the last WM_CHAR before caching the button tree. Copy
+            # and Clear change identity when the first character arrives.
+            for ($j=0; $j -lt 60 -and $root.Current.Name -notlike '*9 / 2000 B*'; $j++) {
+                Start-Sleep -Milliseconds 20
+            }
+            if ($root.Current.Name -notlike '*9 / 2000 B*') {throw 'Note did not receive all characters'}
+            $clear = Wait-PanelAction 'Clear quick note'
+            if ($root.Current.Name -like '*Test note*') {throw 'Private note leaked into the window name'}
+            [void][IslandProbe]::PostMessageW($window,256,27,1)
+            Invoke-PanelButton $clear
+            Wait-RetiredButton $clear
+            Invoke-PanelButton (Wait-PanelAction 'Show Activity card')
+            Wait-RetiredButton $edit
+            Write-Host "Cycle $cycle passed Activity, Controls, Shelf, Notes input and clearing"
         }
         for ($i = 0; $i -lt $steps.Count; $i++) {
             $requested = Wait-PanelAction $steps[$i]

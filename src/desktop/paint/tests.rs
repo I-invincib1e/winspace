@@ -72,6 +72,220 @@ fn preview(name: &str, width: usize, height: usize, data: &[u32]) {
 }
 
 #[test]
+fn workspace_motion_story() {
+    use inv_island::{Card, Event, FakeClock, Island, NoteEdit, Pointer, ShelfItem};
+    let skin = Skin::parse(Preset::Obsidian.source()).unwrap();
+    let cover = sample_cover();
+    let mut clock = FakeClock::default();
+    let mut island = Island::default();
+    let panel = |model: &Island| {
+        Panel::workspace(
+            model.view(),
+            &model.details(),
+            model.pinned(),
+            Some(cover.clone()),
+            "09:41",
+            false,
+            None,
+        )
+        .unwrap()
+    };
+    let mut current = panel(&island);
+    let mut geometry = Geometry::new(120, current.size);
+    let mut previous = None;
+    let message = "Send the cover study tomorrow.";
+    let export = std::env::var_os("INV_CARDS_MOTION");
+    for i in 0..265 {
+        if i > 0 {
+            clock.advance(Duration::from_millis(40));
+        }
+        let now = Duration::from_millis(i * 40);
+        let event = match i {
+            16 => {
+                island.dispatch(
+                    &clock,
+                    Event::MediaChanged(Some(Media {
+                        title: "Night Signal".into(),
+                        artist: Some("Nova Vale".into()),
+                        playback: Playback::Playing,
+                        supported: vec![Transport::Pause],
+                    })),
+                );
+                Event::MediaPulse
+            }
+            98 => Event::ShelfDrag(true),
+            125 => Event::ShelfDrop(vec![ShelfItem {
+                name: "Cover study.png".into(),
+                path: r"C:\Test\Cover study.png".into(),
+                size_bytes: 560312,
+                is_dir: false,
+            }]),
+            160 => Event::SelectCard(Card::Note),
+            168 => Event::NoteFocus(true),
+            170..=210 if ((i - 170) as usize) < message.len() => Event::NoteEdit(NoteEdit::Insert(
+                message.as_bytes()[(i - 170) as usize] as char,
+            )),
+            226 => Event::Pointer(Pointer::OutsideClick),
+            249 => Event::MediaChanged(None),
+            _ => Event::Tick,
+        };
+        island.dispatch(&clock, event);
+        let mut next = panel(&island);
+        if island.details().media_pulse {
+            next.pulse((i * 40 / 64) as u8);
+        }
+        if next.size != current.size {
+            geometry.animate_to(next.size, now, skin.motion(false));
+            previous = Some(current);
+        }
+        current = next;
+        geometry.advance(now);
+        if !geometry.animating() {
+            previous = None;
+        }
+        assert!(geometry.size.width <= 372 && geometry.size.height <= 200);
+        if let Some(path) = &export {
+            let data = pixels_layers(
+                geometry,
+                &current,
+                previous.as_ref(),
+                Feedback::default(),
+                &skin,
+            );
+            let width = geometry.px(geometry.size.width);
+            let height = geometry.px(geometry.size.height);
+            let bytes: Vec<_> = data.iter().flat_map(|p| p.to_le_bytes()).collect();
+            let file = format!("frame-{i:03}-{width}-{height}.bgra");
+            std::fs::write(std::path::Path::new(path).join(file), bytes).unwrap();
+        }
+    }
+    assert!(!geometry.animating());
+    assert_eq!(current.buttons.len(), 2);
+    assert!(island.next_deadline().is_none());
+}
+
+#[test]
+fn workspace_previews_fit_all_scales_and_keep_clickable_controls_separate() {
+    use super::super::geometry::Hit;
+    use inv_island::{Card, Event, FakeClock, Island, NoteEdit, ShelfItem};
+    let clock = FakeClock::default();
+    for preset in Preset::ALL {
+        let skin = Skin::parse(preset.source()).unwrap();
+        let snap = |island: &Island, scene: &str| {
+            let panel = Panel::workspace(
+                island.view(),
+                &island.details(),
+                island.pinned(),
+                Some(sample_cover()),
+                "09:41",
+                false,
+                None,
+            )
+            .unwrap();
+            assert!(panel.size.height <= 200 && panel.size.width <= 372);
+            for dpi in [96, 120, 144] {
+                let geo = Geometry::new(dpi, panel.size);
+                let data = pixels(geo, &panel, Feedback::default(), &skin);
+                let w = geo.px(panel.size.width) as usize;
+                let h = geo.px(panel.size.height) as usize;
+                assert_eq!(data[0], 0);
+                for (i, b) in panel.buttons.iter().enumerate() {
+                    let r = geo.rect(b.bounds);
+                    assert!(
+                        r.left >= 0 && r.top >= 0 && r.right <= w as i32 && r.bottom <= h as i32
+                    );
+                    if b.enabled {
+                        assert_eq!(
+                            geo.hit(
+                                &panel,
+                                POINT {
+                                    x: (r.left + r.right) / 2,
+                                    y: (r.top + r.bottom) / 2
+                                }
+                            ),
+                            Hit::Control(b.action)
+                        );
+                    }
+                    for other in &panel.buttons[..i] {
+                        let q = geo.rect(other.bounds);
+                        assert!(
+                            r.right <= q.left
+                                || r.left >= q.right
+                                || r.bottom <= q.top
+                                || r.top >= q.bottom,
+                            "{scene}"
+                        );
+                    }
+                }
+                preview(
+                    &format!("workspace-{}-{dpi}-{scene}", skin.name),
+                    w,
+                    h,
+                    &data,
+                );
+            }
+        };
+        let mut island = Island::default();
+        island.dispatch(&clock, Event::ShelfDrag(true));
+        snap(&island, "drop");
+        island.dispatch(&clock, Event::ShelfDrag(false));
+        island.dispatch(&clock, Event::Pointer(inv_island::Pointer::BodyClick));
+        island.dispatch(&clock, Event::SelectCard(Card::Shelf));
+        snap(&island, "empty");
+        let files = [
+            "Color study.png",
+            "Release plan.md",
+            "Sunset.jpg",
+            "Session.wav",
+            "Poster.pdf",
+            "Cover art.svg",
+            "Ideas.txt",
+            "Timeline.csv",
+        ];
+        for (i, name) in files.into_iter().enumerate() {
+            island.dispatch(
+                &clock,
+                Event::ShelfDrop(vec![ShelfItem {
+                    name: name.into(),
+                    path: format!("C:\\Test\\{name}"),
+                    size_bytes: 152400,
+                    is_dir: false,
+                }]),
+            );
+            if i == 0 {
+                snap(&island, "one");
+            }
+            if i == 3 {
+                snap(&island, "shelf");
+            }
+        }
+        snap(&island, "full");
+        island.dispatch(&clock, Event::SelectCard(Card::Note));
+        island.dispatch(&clock, Event::NoteFocus(true));
+        island.dispatch(
+            &clock,
+            Event::NoteEdit(NoteEdit::Paste(
+                "Try the warm palette for the cover.\nCheck text at 125% before export.".into(),
+            )),
+        );
+        snap(&island, "notes");
+        island.dispatch(&clock, Event::Pointer(inv_island::Pointer::OutsideClick));
+        snap(&island, "compact");
+        island.dispatch(
+            &clock,
+            Event::MediaChanged(Some(Media {
+                title: "Night Signal".into(),
+                artist: Some("Nova Vale".into()),
+                playback: Playback::Playing,
+                supported: vec![Transport::Pause],
+            })),
+        );
+        island.dispatch(&clock, Event::MediaPulse);
+        snap(&island, "playing");
+    }
+}
+
+#[test]
 fn pinned_card_controls_fit_both_skins_and_match_their_hit_bounds() {
     use super::super::geometry::Hit;
     use inv_island::Card;

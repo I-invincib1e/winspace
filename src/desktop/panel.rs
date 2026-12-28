@@ -1,3 +1,4 @@
+mod workspace;
 use inv_island::{
     Card, Completion, Countdown, Details, HudKind, Media, Playback, TimerAction, Transport, View,
 };
@@ -24,8 +25,10 @@ pub enum Action {
     OutputDevice(u8),
     OpenMixer,
     OpenBluetooth,
-    ShelfReveal(u8),
-    ShelfRemove(u8),
+    ShelfReveal(u8, u64),
+    ShelfRemove(u8, u64),
+    ShelfPaste,
+    Jump(Card),
     ShelfClear,
     NoteEditFocus,
     NotePaste,
@@ -58,6 +61,7 @@ pub enum Symbol {
     Shelf,
     PrivacyDot(u32),
     Wave(bool),
+    Pulse(u8),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,8 +114,11 @@ impl Button {
             Action::OutputDevice(_) => "Select audio output device",
             Action::OpenMixer => "Open Windows Volume Mixer",
             Action::OpenBluetooth => "Open Windows Bluetooth settings",
-            Action::ShelfReveal(_) => "Reveal or drag staged file",
-            Action::ShelfRemove(_) => "Remove file from shelf",
+            Action::ShelfReveal(..) => "Show file in Explorer",
+            Action::ShelfRemove(..) => "Remove file from shelf",
+            Action::ShelfPaste => "Paste one local file from Explorer",
+            Action::Jump(Card::Shelf) => "Open staged files",
+            Action::Jump(_) => "Open saved note",
             Action::ShelfClear => "Clear all staged files",
             Action::NoteEditFocus => "Edit quick note",
             Action::NotePaste => "Paste clipboard into note",
@@ -129,7 +136,7 @@ impl Button {
                 | Action::Brightness
                 | Action::Mute
                 | Action::OutputDevice(_)
-                | Action::ShelfReveal(_)
+                | Action::ShelfReveal(..)
                 | Action::NoteEditFocus
         )
     }
@@ -155,11 +162,13 @@ impl Button {
             Action::Card(Card::Activity) => "Activity",
             Action::Card(Card::Controls) => "Controls",
             Action::Card(Card::Shelf) => "Shelf",
-            Action::Card(Card::Note) => "Note",
+            Action::Card(Card::Note) | Action::Jump(Card::Note) => "Notes",
+            Action::Jump(_) => "Shelf",
+            Action::ShelfPaste => "Paste file",
             Action::HideTen => "Hide 10 min",
             Action::OpenMixer => "Volume mixer",
             Action::OpenBluetooth => "Bluetooth",
-            Action::ShelfRemove(_) => "x",
+            Action::ShelfRemove(..) => "×",
             Action::ShelfClear => "Clear shelf",
             Action::NotePaste => "Paste",
             Action::NoteCopy => "Copy",
@@ -337,9 +346,15 @@ impl Panel {
         let y = self.size.height;
         self.size.height += 44;
         self.active_card = card;
-        self.button(Bounds(18, y, 100, 30), Action::Card(Card::Activity), true);
-        self.button(Bounds(124, y, 100, 30), Action::Card(Card::Controls), true);
-        self.button(Bounds(242, y, 112, 30), Action::HideTen, true);
+        for (x, width, tab) in [
+            (14, 67, Card::Activity),
+            (85, 72, Card::Controls),
+            (161, 55, Card::Shelf),
+            (220, 56, Card::Note),
+        ] {
+            self.button(Bounds(x, y, width, 30), Action::Card(tab), true);
+        }
+        self.button(Bounds(282, y, 76, 30), Action::HideTen, true);
     }
 
     fn settings_row(&mut self, failed: bool) {
@@ -369,7 +384,7 @@ impl Panel {
         time: &str,
         cards: Option<(Card, bool)>,
     ) -> Option<Self> {
-        use Font::{Body, Caption, Clock, Digits, Muted, NoteBody, Title};
+        use Font::{Body, Caption, Clock, Digits, Muted, Title};
         let panel = match view {
             View::Hidden => return None,
             View::Hud(kind) => match kind {
@@ -754,93 +769,8 @@ impl Panel {
                         panel.append_card_tabs(162, 20);
                         panel
                     }
-                    Card::Shelf => {
-                        let d = details.expect("Shelf card requires Details");
-                        let mut panel = Self::new(372, 178);
-                        panel.active_card = Card::Shelf;
-                        if d.shelf.is_empty() {
-                            panel.label(Bounds(164, 24, 44, 34), "", Font::Symbol(Symbol::Shelf));
-                            panel.label(
-                                Bounds(24, 64, 324, 24),
-                                "Drag files here from Explorer",
-                                Body,
-                            );
-                            panel.label(
-                                Bounds(24, 90, 324, 20),
-                                "Drag a chip out to another app · Wiped on lock",
-                                Caption,
-                            );
-                        } else {
-                            for (i, item) in d.shelf.iter().take(8).enumerate() {
-                                let col = (i % 2) as i32;
-                                let row = (i / 2) as i32;
-                                let x = 16 + col * 174;
-                                let y = 12 + row * 26;
-                                panel.button(
-                                    Bounds(x, y, 142, 22),
-                                    Action::ShelfReveal(i as u8),
-                                    true,
-                                );
-                                panel.label(
-                                    Bounds(x + 6, y, 130, 22),
-                                    format!(
-                                        "{} · {}",
-                                        truncate_name(&item.name, 11),
-                                        format_bytes(item.size_bytes)
-                                    ),
-                                    Caption,
-                                );
-                                panel.button(
-                                    Bounds(x + 144, y, 22, 22),
-                                    Action::ShelfRemove(i as u8),
-                                    true,
-                                );
-                            }
-                            panel.button(Bounds(274, 118, 82, 22), Action::ShelfClear, true);
-                        }
-                        panel.divider = true;
-                        panel.divider_y = 144;
-                        panel.append_card_tabs(150, 20);
-                        panel
-                    }
-                    Card::Note => {
-                        let d = details.expect("Note card requires Details");
-                        let mut panel = Self::new(372, 178);
-                        panel.active_card = Card::Note;
-                        panel.button(Bounds(16, 12, 340, 92), Action::NoteEditFocus, true);
-                        let body = if d.note.is_empty() && !d.note_editing {
-                            "Click here to jot a quick note...".to_owned()
-                        } else if d.note_editing {
-                            format!("{}|", d.note)
-                        } else {
-                            d.note.to_owned()
-                        };
-                        panel.label(Bounds(24, 18, 324, 80), body, NoteBody);
-                        panel.button(Bounds(16, 112, 66, 24), Action::NotePaste, true);
-                        panel.button(
-                            Bounds(88, 112, 66, 24),
-                            Action::NoteCopy,
-                            !d.note.is_empty(),
-                        );
-                        panel.button(
-                            Bounds(160, 112, 66, 24),
-                            Action::NoteClear,
-                            !d.note.is_empty(),
-                        );
-                        panel.label(
-                            Bounds(234, 112, 122, 24),
-                            if d.note_editing {
-                                "Typing · Esc done"
-                            } else {
-                                "Ephemeral memory"
-                            },
-                            Caption,
-                        );
-                        panel.divider = true;
-                        panel.divider_y = 144;
-                        panel.append_card_tabs(150, 20);
-                        panel
-                    }
+                    Card::Shelf => Self::shelf(details.unwrap(), None),
+                    Card::Note => Self::notes(details.unwrap(), None),
                 }
             }
             View::Complete(Completion::Alert(id)) => {

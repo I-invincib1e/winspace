@@ -250,7 +250,7 @@ fn text_spec(font: Font) -> Option<(i32, u32, bool)> {
 
 fn button_font(button: Button) -> Font {
     match button.action {
-        Action::ShelfRemove(_) | Action::ShelfClear => Font::Caption,
+        Action::ShelfClear | Action::Card(_) | Action::HideTen | Action::Jump(_) => Font::Muted,
         _ => Font::Body,
     }
 }
@@ -532,7 +532,10 @@ fn prepare_text_masks(view: Geometry, panel: &Panel, gdi_mid: &mut u32) -> io::R
                     alpha.extend(row.iter().map(|&p| (p & 255) as u8));
                 }
                 let alpha: Rc<[u8]> = alpha.into();
-                cache.insert(rw, rh, kind, center, value, Rc::clone(&alpha));
+                // Session-only work should leave no old text in the mask cache.
+                if font != Font::NoteBody && panel.active_card != inv_island::Card::Shelf {
+                    cache.insert(rw, rh, kind, center, value, Rc::clone(&alpha));
+                }
                 let entry = Some(CachedMask {
                     width: rw as usize,
                     height: rh as usize,

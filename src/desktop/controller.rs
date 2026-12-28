@@ -1,4 +1,4 @@
-use inv_island::{Card, Clock, Event, Island, Pointer, View};
+use inv_island::{Card, Clock, Event, Island, NoteEdit, Pointer, SHELF_CAP, ShelfItem, View};
 
 use super::media::{Intent, Key, Update};
 use super::panel::{Action, Artwork, Panel};
@@ -20,6 +20,11 @@ pub enum SettingsPage {
 pub enum Command {
     Media(Intent),
     Settings(SettingsPage),
+    Edit,
+    CopyNote(String),
+    PasteNote,
+    PasteFile,
+    Reveal(ShelfItem),
 }
 
 pub struct Controller {
@@ -34,6 +39,8 @@ pub struct Controller {
     keep_pin_on_blur: bool,
     cards: bool,
     settings_failed: bool,
+    status: Option<&'static str>,
+    high_surrogate: Option<u16>,
 }
 
 impl Controller {
@@ -51,6 +58,8 @@ impl Controller {
             keep_pin_on_blur: false,
             cards: false,
             settings_failed: false,
+            status: None,
+            high_surrogate: None,
         }
     }
 
@@ -63,6 +72,73 @@ impl Controller {
 
     fn showing_cards(&self) -> bool {
         self.cards && self.model.pinned() && matches!(self.model.view(), View::Expanded { .. })
+    }
+
+    pub fn on_card(&self, card: Card) -> bool {
+        self.showing_cards() && self.model.details().card == card
+    }
+
+    pub fn editing(&self) -> bool {
+        self.focus.is_some() && self.on_card(Card::Note) && self.model.details().note_editing
+    }
+
+    pub fn input_char(&mut self, clock: &impl Clock, unit: u16) {
+        if !self.editing() {
+            return;
+        }
+        if (0xd800..=0xdbff).contains(&unit) {
+            self.high_surrogate = Some(unit);
+            return;
+        }
+        let high = self.high_surrogate.take();
+        let edit = match unit {
+            8 => NoteEdit::Backspace,
+            13 => NoteEdit::NewLine,
+            0..=31 => return,
+            _ => {
+                let code = match (high, unit) {
+                    (Some(h), 0xdc00..=0xdfff) => {
+                        0x10000 + ((h as u32 - 0xd800) << 10) + (unit as u32 - 0xdc00)
+                    }
+                    _ => unit as u32,
+                };
+                let Some(c) = char::from_u32(code) else {
+                    return;
+                };
+                NoteEdit::Insert(c)
+            }
+        };
+        self.edit(clock, edit);
+    }
+
+    pub fn edit(&mut self, clock: &impl Clock, edit: NoteEdit) {
+        if self.on_card(Card::Note) {
+            self.status = None;
+            self.model.dispatch(clock, Event::NoteEdit(edit));
+        }
+    }
+
+    pub fn feedback(&mut self, card: Card, msg: &'static str) {
+        if self.on_card(card) {
+            self.status = Some(msg);
+        }
+    }
+
+    pub fn can_drop(&self) -> bool {
+        self.cards
+            && !matches!(self.model.view(), View::Hidden | View::Complete(_))
+            && self.model.details().shelf.len() < SHELF_CAP
+    }
+
+    pub fn stage(&mut self, clock: &impl Clock, item: ShelfItem) -> bool {
+        if !self.can_drop() {
+            return false;
+        }
+        let revision = self.model.details().shelf_revision;
+        self.model.dispatch(clock, Event::ShelfDrop(vec![item]));
+        let added = self.model.details().shelf_revision != revision;
+        self.status = (!added).then_some("Already staged");
+        added
     }
 
     // Session lock and suspend may overlap. Sample full screen before
@@ -104,6 +180,24 @@ impl Controller {
         }
     }
 
+    pub fn receive_live(&mut self, clock: &impl Clock, update: Update) {
+        let pulse = self.cards
+            && match (&update, self.model.view()) {
+                (
+                    Update::Snapshot(_, Some(m)),
+                    View::Music(prev) | View::MusicAndFocus(prev, _),
+                ) => {
+                    m.title != prev.title || m.artist != prev.artist || m.playback != prev.playback
+                }
+                (Update::Snapshot(_, Some(_)), View::Idle | View::Focus(_)) => true,
+                _ => false,
+            };
+        self.receive(clock, update);
+        if pulse {
+            self.model.dispatch(clock, Event::MediaPulse);
+        }
+    }
+
     pub fn refresh(&mut self, time: &str) {
         let artwork = self
             .appearance
@@ -111,17 +205,24 @@ impl Controller {
             .show_artwork
             .then(|| self.artwork.clone());
         let view = self.model.view();
-        let next = if self.showing_cards() {
-            let card = self.model.details().card;
-            Panel::build_with(
+        if !self.showing_cards() {
+            self.settings_failed = false;
+            self.status = None;
+        }
+        if !self.model.details().note_editing {
+            self.high_surrogate = None;
+        }
+        let next = if self.cards {
+            Panel::workspace(
                 view,
-                None,
+                &self.model.details(),
+                self.model.pinned(),
                 artwork,
                 time,
-                Some((card, self.settings_failed)),
+                self.settings_failed,
+                self.status,
             )
         } else {
-            self.settings_failed = false;
             Panel::build(view, artwork, time)
         };
         if let Some(index) = self.focus {
@@ -166,6 +267,7 @@ impl Controller {
     }
 
     pub fn blur(&mut self, clock: &impl Clock) {
+        self.model.dispatch(clock, Event::NoteFocus(false));
         // UI Automation may acquire focus briefly before Invoke. A user's
         // existing pin belongs to the pointer, not the temporary focus.
         if self.keep_pin_on_blur {
@@ -173,6 +275,16 @@ impl Controller {
             self.focus = None;
         } else {
             self.dismiss(clock);
+        }
+    }
+
+    pub fn finish_note(&mut self, clock: &impl Clock) -> bool {
+        if self.keep_pin_on_blur {
+            self.blur(clock);
+            true
+        } else {
+            self.model.dispatch(clock, Event::NoteFocus(false));
+            false
         }
     }
 
@@ -205,9 +317,46 @@ impl Controller {
                 generation: self.key.generation,
                 command,
             })),
-            Action::Card(card @ (Card::Activity | Card::Controls)) if self.showing_cards() => {
+            Action::Card(card) if self.showing_cards() => {
                 self.settings_failed = false;
+                self.status = None;
                 self.model.dispatch(clock, Event::SelectCard(card));
+                None
+            }
+            Action::Jump(card) if self.cards && !self.model.pinned() => {
+                self.model
+                    .dispatch(clock, Event::Pointer(Pointer::BodyClick));
+                self.model.dispatch(clock, Event::SelectCard(card));
+                None
+            }
+            Action::ShelfPaste if self.on_card(Card::Shelf) => Some(Command::PasteFile),
+            Action::ShelfReveal(i, _) if self.on_card(Card::Shelf) => self
+                .model
+                .details()
+                .shelf
+                .get(i as usize)
+                .cloned()
+                .map(Command::Reveal),
+            Action::ShelfRemove(i, _) if self.on_card(Card::Shelf) => {
+                self.status = None;
+                self.model.dispatch(clock, Event::ShelfRemove(i as usize));
+                None
+            }
+            Action::ShelfClear if self.on_card(Card::Shelf) => {
+                self.status = None;
+                self.model.dispatch(clock, Event::ShelfClear);
+                None
+            }
+            Action::NoteEditFocus if self.on_card(Card::Note) => {
+                self.status = None;
+                Some(Command::Edit)
+            }
+            Action::NotePaste if self.on_card(Card::Note) => Some(Command::PasteNote),
+            Action::NoteCopy if self.on_card(Card::Note) => {
+                Some(Command::CopyNote(self.model.details().note.to_owned()))
+            }
+            Action::NoteClear if self.on_card(Card::Note) => {
+                self.edit(clock, NoteEdit::Clear);
                 None
             }
             Action::HideTen if self.showing_cards() => {

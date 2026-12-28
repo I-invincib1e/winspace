@@ -146,6 +146,12 @@ pub struct ShelfItem {
 pub enum NoteEdit {
     Insert(char),
     Backspace,
+    Delete,
+    Left,
+    Right,
+    Home,
+    End,
+    Paste(String),
     NewLine,
     Replace(String),
     Clear,
@@ -162,19 +168,23 @@ pub struct Details<'a> {
     pub brightness: Option<u8>,
     pub stats: SystemStats,
     pub shelf: &'a [ShelfItem],
+    pub shelf_revision: u64,
     pub shelf_drag_over: bool,
     pub note: &'a str,
     pub note_editing: bool,
+    pub caret: usize,
+    pub media_pulse: bool,
 }
 
 const HUD_DURATION: Duration = Duration::from_millis(1600);
-const SHELF_CAP: usize = 8;
-const NOTE_CAP: usize = 2000;
+pub const SHELF_CAP: usize = 8;
+pub const NOTE_CAP: usize = 2000;
 
 /// Callbacks transfer owned snapshots. A missing session clears only the media row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     MediaChanged(Option<Media>),
+    MediaPulse,
     TimelineChanged(Option<MediaTimeline>),
     AudioChanged { status: AudioStatus, notify: bool },
     BrightnessChanged { percent: Option<u8>, notify: bool },
@@ -247,9 +257,12 @@ pub struct Island {
     power: PowerStatus,
     stats: SystemStats,
     shelf: Vec<ShelfItem>,
+    shelf_revision: u64,
     shelf_drag_over: bool,
     note: String,
     note_editing: bool,
+    caret: usize,
+    pulse_until: Option<Duration>,
     exited: bool,
 }
 
@@ -281,9 +294,12 @@ impl Island {
             brightness: self.brightness,
             stats: self.stats,
             shelf: &self.shelf,
+            shelf_revision: self.shelf_revision,
             shelf_drag_over: self.shelf_drag_over,
             note: &self.note,
             note_editing: self.note_editing,
+            caret: self.caret,
+            media_pulse: self.pulse_until.is_some(),
         }
     }
 
@@ -302,13 +318,22 @@ impl Island {
         if self.hud.is_some_and(|(_, until)| now >= until) {
             self.hud = None;
         }
+        if self.pulse_until.is_some_and(|until| now >= until) {
+            self.pulse_until = None;
+        }
 
         match event {
             Event::MediaChanged(media) => {
                 if media.is_none() {
                     self.timeline = None;
+                    self.pulse_until = None;
                 }
                 self.media = media;
+            }
+            Event::MediaPulse => {
+                if matches!(self.view(), View::Music(_) | View::MusicAndFocus(..)) {
+                    self.pulse_until = Some(now + Duration::from_millis(2400));
+                }
             }
             Event::TimelineChanged(timeline) => {
                 self.timeline = if self.media.is_some() { timeline } else { None };
@@ -368,10 +393,7 @@ impl Island {
             Event::ShelfDrag(dragging) if !self.visibility.suppressed() => {
                 self.shelf_drag_over = dragging;
                 if dragging {
-                    if self.interaction.expanded() {
-                        self.card = Card::Shelf;
-                        self.note_editing = false;
-                    }
+                    self.pulse_until = None;
                 } else if matches!(self.hud, Some((HudKind::ShelfDrop { .. }, _))) {
                     self.hud = None;
                 }
@@ -396,51 +418,28 @@ impl Island {
                     }
                 }
                 if added {
+                    self.shelf_revision = self.shelf_revision.wrapping_add(1);
                     self.card = Card::Shelf;
                     self.note_editing = false;
-                    if !self.interaction.expanded() {
-                        self.interaction = Interaction::Pinned;
-                    }
+                    self.interaction = Interaction::Pinned;
                 }
             }
             Event::ShelfRemove(idx) if !self.visibility.suppressed() => {
                 if idx < self.shelf.len() {
                     self.shelf.remove(idx);
+                    self.shelf_revision = self.shelf_revision.wrapping_add(1);
                 }
             }
-            Event::ShelfClear => self.shelf.clear(),
+            Event::ShelfClear => {
+                self.shelf.clear();
+                self.shelf_revision = self.shelf_revision.wrapping_add(1);
+            }
             Event::NoteFocus(editing) if !self.visibility.suppressed() => {
-                self.note_editing =
-                    editing && self.interaction.expanded() && self.card == Card::Note;
+                self.note_editing = editing && self.pinned() && self.card == Card::Note;
             }
             Event::NoteEdit(edit) if !self.visibility.suppressed() => {
                 if self.interaction.expanded() && self.card == Card::Note {
-                    match edit {
-                        NoteEdit::Insert(ch) if self.note_editing => {
-                            if !ch.is_control() && self.note.len() + ch.len_utf8() <= NOTE_CAP {
-                                self.note.push(ch);
-                            }
-                        }
-                        NoteEdit::Backspace if self.note_editing => {
-                            self.note.pop();
-                        }
-                        NoteEdit::NewLine if self.note_editing => {
-                            if self.note.len() < NOTE_CAP {
-                                self.note.push('\n');
-                            }
-                        }
-                        NoteEdit::Replace(text) => {
-                            self.note.clear();
-                            for ch in text.chars() {
-                                if self.note.len() + ch.len_utf8() > NOTE_CAP {
-                                    break;
-                                }
-                                self.note.push(ch);
-                            }
-                        }
-                        NoteEdit::Clear => self.note.clear(),
-                        _ => {}
-                    }
+                    self.edit_note(edit);
                 }
             }
             Event::Hide => {
@@ -459,6 +458,9 @@ impl Island {
                 self.visibility.locked = locked;
                 if locked {
                     self.shelf.clear();
+                    self.shelf_revision = self.shelf_revision.wrapping_add(1);
+                    self.note.clear();
+                    self.caret = 0;
                     self.shelf_drag_over = false;
                     self.note_editing = false;
                     self.privacy = PrivacyStatus::default();
@@ -490,6 +492,7 @@ impl Island {
         }
 
         if self.visibility.suppressed() {
+            self.pulse_until = None;
             self.interaction = Interaction::Compact;
             self.card = Card::Activity;
             self.hud = None;
@@ -503,8 +506,68 @@ impl Island {
             self.note_editing = false;
         } else {
             self.hud = None;
+            self.pulse_until = None;
+        }
+        if self.timer.completion(now).is_some() {
+            self.note_editing = false;
+            self.pulse_until = None;
+            self.shelf_drag_over = false;
         }
         self.timer.reveal(now)
+    }
+
+    fn edit_note(&mut self, edit: NoteEdit) {
+        use NoteEdit::*;
+        let i = self.caret;
+        let left = self.note[..i]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(p, _)| p);
+        let right = self.note[i..]
+            .chars()
+            .next()
+            .map_or(i, |c| i + c.len_utf8());
+        match edit {
+            Clear => {
+                self.note.clear();
+                self.caret = 0;
+            }
+            Replace(text) => {
+                self.note.clear();
+                self.caret = 0;
+                self.edit_note(Paste(text));
+            }
+            Paste(text) => {
+                for c in text.chars().filter(|c| *c == '\n' || !c.is_control()) {
+                    if self.note.len() + c.len_utf8() > NOTE_CAP {
+                        break;
+                    }
+                    self.note.insert(self.caret, c);
+                    self.caret += c.len_utf8();
+                }
+            }
+            _ if !self.note_editing => {}
+            Left => self.caret = left,
+            Right => self.caret = right,
+            Home => self.caret = 0,
+            End => self.caret = self.note.len(),
+            Backspace => {
+                self.note.drain(left..i);
+                self.caret = left;
+            }
+            Delete => {
+                self.note.drain(i..right);
+            }
+            Insert(c) if !c.is_control() && self.note.len() + c.len_utf8() <= NOTE_CAP => {
+                self.note.insert(i, c);
+                self.caret += c.len_utf8();
+            }
+            NewLine if self.note.len() < NOTE_CAP => {
+                self.note.insert(i, '\n');
+                self.caret += 1;
+            }
+            _ => {}
+        }
     }
 
     /// Pure selection. A renderer can borrow the same view repeatedly without
@@ -563,6 +626,7 @@ impl Island {
         };
         [
             self.visibility.until,
+            self.pulse_until,
             detail,
             hud,
             self.timer

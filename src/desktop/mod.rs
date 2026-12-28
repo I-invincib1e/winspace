@@ -1,4 +1,5 @@
 mod accessibility;
+mod clipboard;
 mod controller;
 mod geometry;
 mod input;
@@ -6,6 +7,7 @@ mod media;
 mod paint;
 mod panel;
 mod profile;
+mod shelf;
 mod skins;
 #[cfg(feature = "skydive")]
 mod skydive;
@@ -19,7 +21,7 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 
-use inv_island::{Clock, Event, Pointer};
+use inv_island::{Card, Clock, Event, NoteEdit, Pointer};
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Graphics::Gdi::*;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -118,6 +120,7 @@ impl Clock for Uptime {
 
 struct Window {
     ui: Controller,
+    drop_target: Option<shelf::Registration>,
     adapter: Option<media::Adapter>,
     loader: Option<skins::Loader>,
     reduced: bool,
@@ -141,6 +144,7 @@ impl Window {
         );
         Self {
             ui: Controller::new(),
+            drop_target: None,
             adapter: None,
             loader: None,
             reduced: reduced_motion(),
@@ -197,12 +201,24 @@ thread_local! {
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     static MOTION_START: Instant = Instant::now();
     static TRACE: Cell<Option<Instant>> = const { Cell::new(None) };
+    static ACQUIRING_FOCUS: Cell<bool> = const { Cell::new(false) };
+}
+
+fn private_harness() -> bool {
+    std::env::args_os().any(|a| a == "--test-desktop")
+        && std::env::var("INV_M5_DESKTOP").is_ok_and(|v| v.starts_with("INV-Test-"))
 }
 
 fn single_instance() -> io::Result<Option<OwnedHandle>> {
     // SAFETY: CreateMutexW returns an owned kernel handle, including on duplicate launch.
     unsafe {
-        let raw = CreateMutexW(null(), 0, w!("Local\\INVIsland.Desktop"));
+        // The unswitched harness must coexist with a user's running copy.
+        let name = if private_harness() {
+            w!("Local\\INVIsland.TestDesktop")
+        } else {
+            w!("Local\\INVIsland.Desktop")
+        };
+        let raw = CreateMutexW(null(), 0, name);
         if raw.is_null() {
             return Err(io::Error::last_os_error());
         }
@@ -274,6 +290,10 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
     let cards = std::env::args_os().any(|arg| arg == "--cards");
     let diagnostic = std::env::args_os().any(|arg| arg == "--test-focus-5m");
     WINDOW.with_borrow_mut(|w| w.ui.configure(cards, diagnostic));
+    if cards && !diagnostic {
+        let registration = shelf::Registration::start(hwnd)?;
+        WINDOW.with_borrow_mut(|w| w.drop_target = Some(registration));
+    }
     // An unswitched test desktop has no Explorer notification area. Keep
     // failures fatal for every regular launch, including packaged users.
     if let Err(error) = tray::install(hwnd) {
@@ -283,7 +303,7 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
         eprintln!("Private desktop without Explorer tray: {error}");
     }
     let tracker = input::ForegroundTracker::start(hwnd)?;
-    let adapter = (!profile::stdin_mode())
+    let adapter = (!(profile::stdin_mode() || (private_harness() && cards && !diagnostic)))
         .then(|| media::Adapter::start(hwnd))
         .transpose()?;
     let loader = skins::Loader::start(hwnd);
@@ -388,7 +408,15 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
                 if !moving {
                     anchor = Some(Instant::now());
                 }
-                TranslateMessage(&msg);
+                // Enter or Space used to activate the editor must not also
+                // arrive as the first character in the newly focused note.
+                if msg.hwnd != hwnd
+                    || msg.message != WM_KEYDOWN
+                    || !matches!(msg.wParam as u16, VK_RETURN | VK_SPACE)
+                    || WINDOW.with_borrow(|w| w.ui.editing())
+                {
+                    TranslateMessage(&msg);
+                }
                 DispatchMessageW(&msg);
             }
         }
@@ -453,8 +481,17 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
             deadline = Some(deadline.map_or(minute, |at| at.min(minute)));
         }
         ui.refresh(&time);
-        let changed = old != ui.panel || old_focus != ui.focus || old_skin != ui.appearance.skin;
         let duration = ui.appearance.skin.motion(window.reduced);
+        let pulse = ui.model.details().media_pulse;
+        if !duration.is_zero()
+            && pulse
+            && let Some(panel) = ui.panel.as_mut()
+            && panel.pulse((now.as_millis() / 64) as u8)
+        {
+            let beat = now + Duration::from_millis(64);
+            deadline = Some(deadline.map_or(beat, |at| at.min(beat)));
+        }
+        let changed = old != ui.panel || old_focus != ui.focus || old_skin != ui.appearance.skin;
         let motion = motion_now();
         match (&old, &ui.panel) {
             (_, None) => {
@@ -466,7 +503,7 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
                 window.geometry = Geometry::new(dpi, window.geometry.size);
                 ui.focus = None;
             }
-            (_, Some(panel)) if old.is_none() || switched => {
+            (_, Some(panel)) if old.is_none() || (switched && !pulse) => {
                 window.geometry = Geometry::new(geometry::primary_dpi(), panel.size);
                 window.previous = None;
             }
@@ -475,7 +512,7 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
                 window.pressed = None;
                 let prior = window.previous.clone();
                 window.geometry.animate_to(after.size, motion, duration);
-                window.previous = if !window.geometry.animating() {
+                window.previous = if switched || !window.geometry.animating() {
                     None
                 } else if window.geometry.outgoing_size() == before.size {
                     Some(before.clone())
@@ -693,6 +730,58 @@ fn activate(hwnd: HWND, action: panel::Action) {
             let accepted = open_settings(hwnd, page);
             update(hwnd, |ui| ui.settings_result(&Uptime, accepted));
         }
+        Some(Command::Edit) => {
+            let previous = input::previous(hwnd);
+            enter_keyboard(hwnd, previous, Some(panel::Action::NoteEditFocus));
+            if keyboard_mode() {
+                dispatch(hwnd, Event::NoteFocus(true));
+            }
+        }
+        Some(Command::PasteFile) => {
+            let item = clipboard::file(hwnd);
+            update(hwnd, |ui| {
+                if ui.on_card(Card::Shelf) {
+                    if let Some(item) = item {
+                        ui.stage(&Uptime, item);
+                    } else {
+                        ui.feedback(Card::Shelf, "Use one local file");
+                    }
+                }
+            });
+        }
+        Some(Command::Reveal(item)) => {
+            let opened = shelf::reveal(&item);
+            update(hwnd, |ui| {
+                if opened {
+                    ui.dismiss(&Uptime);
+                } else {
+                    ui.feedback(Card::Shelf, "File unavailable");
+                }
+            });
+        }
+        Some(Command::PasteNote) => {
+            let text = clipboard::paste(hwnd);
+            update(hwnd, |ui| {
+                if let Some(text) = text {
+                    ui.edit(&Uptime, NoteEdit::Paste(text));
+                } else {
+                    ui.feedback(Card::Note, "No text to paste");
+                }
+            });
+        }
+        Some(Command::CopyNote(text)) => {
+            let copied = clipboard::copy(hwnd, &text);
+            update(hwnd, |ui| {
+                ui.feedback(
+                    Card::Note,
+                    if copied {
+                        "Copied"
+                    } else {
+                        "Can't copy right now"
+                    },
+                )
+            });
+        }
         None => {}
     }
 }
@@ -739,6 +828,57 @@ fn keyboard_mode() -> bool {
 }
 
 fn keyboard(hwnd: HWND, key: u16, repeated: bool) {
+    let ctrl = unsafe { GetKeyState(VK_CONTROL as i32) } < 0;
+    // AltGr is reported as Ctrl+Alt; leave layout characters to WM_CHAR.
+    let alt = unsafe { GetKeyState(VK_MENU as i32) } < 0;
+    if ctrl && !alt && matches!(key, 0x43 | 0x56) {
+        if !repeated {
+            if WINDOW.with_borrow(|w| w.ui.on_card(Card::Note)) {
+                activate(
+                    hwnd,
+                    if key == 0x43 {
+                        panel::Action::NoteCopy
+                    } else {
+                        panel::Action::NotePaste
+                    },
+                );
+            } else if key == 0x56 && WINDOW.with_borrow(|w| w.ui.on_card(Card::Shelf)) {
+                activate(hwnd, panel::Action::ShelfPaste);
+            }
+        }
+        return;
+    }
+    if ctrl && !alt && key == VK_TAB {
+        if !repeated {
+            cycle_card(hwnd, unsafe { GetKeyState(VK_SHIFT as i32) } < 0);
+        }
+        return;
+    }
+    if WINDOW.with_borrow(|w| w.ui.editing()) {
+        let edit = match key {
+            VK_LEFT => NoteEdit::Left,
+            VK_RIGHT => NoteEdit::Right,
+            VK_HOME => NoteEdit::Home,
+            VK_END => NoteEdit::End,
+            VK_DELETE => NoteEdit::Delete,
+            VK_ESCAPE => {
+                let mut restore = false;
+                update(hwnd, |ui| restore = ui.finish_note(&Uptime));
+                if restore {
+                    input::restore(hwnd, WINDOW.with_borrow(|w| w.return_to));
+                }
+                return;
+            }
+            VK_TAB => {
+                dispatch(hwnd, Event::NoteFocus(false));
+                keyboard(hwnd, key, repeated);
+                return;
+            }
+            _ => return, // translated WM_CHAR supplies text, Enter and Backspace
+        };
+        update(hwnd, |ui| ui.edit(&Uptime, edit));
+        return;
+    }
     match key {
         VK_TAB => {
             let backwards = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
@@ -751,6 +891,21 @@ fn keyboard(hwnd: HWND, key: u16, repeated: bool) {
         }
         VK_ESCAPE => dismiss(hwnd, true),
         _ => {}
+    }
+}
+
+fn cycle_card(hwnd: HWND, backwards: bool) {
+    let next = WINDOW.with_borrow(|w| {
+        let current = w.ui.model.details().card;
+        if !w.ui.on_card(current) {
+            return None;
+        }
+        let cards = [Card::Activity, Card::Controls, Card::Shelf, Card::Note];
+        let pos = cards.iter().position(|&c| c == current)?;
+        Some(cards[(pos + if backwards { 3 } else { 1 }) % 4])
+    });
+    if let Some(card) = next {
+        activate(hwnd, panel::Action::Card(card));
     }
 }
 
@@ -787,10 +942,25 @@ fn enter_keyboard(hwnd: HWND, previous: HWND, action: Option<panel::Action>) {
         input::restore(hwnd, previous);
         return;
     }
-    unsafe {
+    // Acquiring focus can synchronously deliver WM_KILLFOCUS for an earlier
+    // focus state. Let the post-check below decide instead of clearing the
+    // keyboard mode we are in the middle of establishing.
+    ACQUIRING_FOCUS.set(true);
+    let focused = unsafe {
         SetForegroundWindow(hwnd);
         SetFocus(hwnd);
-        if GetForegroundWindow() != hwnd {
+        // The private test desktop cannot become the input desktop. It still
+        // needs real thread-local keyboard focus to accept its WM_CHAR tests.
+        GetFocus() == hwnd && (private_harness() || GetForegroundWindow() == hwnd)
+    };
+    ACQUIRING_FOCUS.set(false);
+    if !focused {
+        if action == Some(panel::Action::NoteEditFocus) {
+            update(hwnd, |ui| {
+                ui.blur(&Uptime);
+                ui.feedback(Card::Note, "Try tray Keyboard controls");
+            });
+        } else {
             dismiss(hwnd, false);
         }
     }
@@ -925,7 +1095,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
                 if !messages.is_empty() {
                     update(hwnd, |ui| {
                         for value in messages {
-                            ui.receive(&Uptime, value);
+                            ui.receive_live(&Uptime, value);
                         }
                     });
                 }
@@ -959,6 +1129,16 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
                 return 1;
             }
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
+            WM_MOUSEWHEEL
+                if WINDOW.with_borrow(|w| w.inside && w.ui.on_card(w.ui.model.details().card)) =>
+            {
+                let delta = (wp >> 16) as i16;
+                if delta.unsigned_abs() >= 120 {
+                    cycle_card(hwnd, delta > 0);
+                } else {
+                    return DefWindowProcW(hwnd, message, wp, lp);
+                }
+            }
             WM_MOUSEMOVE | WM_MOUSELEAVE => {
                 if let Some(edge) = sample_pointer(hwnd, message == WM_MOUSELEAVE) {
                     dispatch(hwnd, Event::Pointer(edge));
@@ -977,7 +1157,12 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             WM_TIMER if wp == DEADLINE => dispatch(hwnd, Event::Tick),
             WM_TIMECHANGE => dispatch(hwnd, Event::Tick),
             WM_KEYDOWN if keyboard_mode() => keyboard(hwnd, wp as u16, lp & (1 << 30) != 0),
-            WM_KILLFOCUS if keyboard_mode() => update(hwnd, |ui| ui.blur(&Uptime)),
+            WM_CHAR if WINDOW.with_borrow(|w| w.ui.editing()) => {
+                update(hwnd, |ui| ui.input_char(&Uptime, wp as u16));
+            }
+            WM_KILLFOCUS if keyboard_mode() && !ACQUIRING_FOCUS.get() => {
+                update(hwnd, |ui| ui.blur(&Uptime))
+            }
             WM_SETCURSOR => {
                 let mut point = POINT::default();
                 if GetCursorPos(&mut point) != 0
@@ -991,6 +1176,7 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             }
             tray::CALLBACK if tray::requested(lp) => menu(hwnd, input::point(wp as isize)),
             WM_DESTROY => {
+                drop(WINDOW.with_borrow_mut(|w| w.drop_target.take()));
                 TREE.with(|tree| tree.clear());
                 paint::clear_caches();
                 WTSUnRegisterSessionNotification(hwnd);

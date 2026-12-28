@@ -120,7 +120,7 @@ impl Tree {
         };
         let mut name = String::from("INV Island");
         for label in &panel.labels {
-            if !label.text.is_empty() {
+            if !label.text.is_empty() && label.font != super::panel::Font::NoteBody {
                 name.push_str(", ");
                 name.push_str(&label.text);
             }

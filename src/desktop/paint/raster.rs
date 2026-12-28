@@ -1534,11 +1534,15 @@ impl Raster<'_> {
                     over(&mut d, c, glow);
                     over(&mut d, c, core);
                 }
-                Symbol::Wave(playing) => {
+                Symbol::Wave(_) | Symbol::Pulse(_) => {
+                    let playing = !matches!(symbol, Symbol::Wave(false));
                     let bars = |px: f32, py: f32| -> f32 {
-                        let col = (px / (r * 0.45)).round().clamp(-1.5, 1.5);
-                        let idx = (col + 1.5).round() as usize;
-                        let height = if playing {
+                        let idx = (px / (r * 0.45) + 1.5).round().clamp(0., 3.) as usize;
+                        let col = idx as f32 - 1.5;
+                        let height = if let Symbol::Pulse(phase) = symbol {
+                            [0.22, 0.4, 0.77, 0.58, 0.37, 0.67, 0.8, 0.47]
+                                [(phase as usize + idx * 3) % 8]
+                        } else if playing {
                             [0.35, 0.78, 0.52, 0.65][idx]
                         } else {
                             [0.22, 0.22, 0.22, 0.22][idx]

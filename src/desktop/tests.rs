@@ -87,6 +87,146 @@ fn enter(ui: &mut Controller, clock: &FakeClock) {
 }
 
 #[test]
+fn live_metadata_changes_expand_temporarily_and_ignore_repeated_snapshots() {
+    let mut clock = FakeClock::default();
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    let song = Media {
+        title: "Horizon".into(),
+        artist: None,
+        playback: Playback::Playing,
+        supported: vec![Transport::Pause],
+    };
+    let key = Key {
+        generation: 1,
+        revision: 1,
+    };
+    ui.receive_live(&clock, Update::Snapshot(key, Some(song.clone())));
+    ui.refresh("");
+    assert_eq!(panel(&ui).size.width, 320);
+    assert_eq!(ui.model.next_deadline(), Some(Duration::from_millis(2400)));
+    clock.advance(Duration::from_secs(1));
+    ui.receive_live(&clock, Update::Snapshot(key, Some(song.clone())));
+    clock.advance(Duration::from_millis(1400));
+    step(&mut ui, &clock, Event::Tick);
+    assert_eq!(panel(&ui).size.width, 216);
+    assert!(ui.model.next_deadline().is_none());
+    let mut paused = song.clone();
+    paused.playback = Playback::Paused;
+    ui.receive_live(&clock, Update::Snapshot(key, Some(paused)));
+    assert!(ui.model.details().media_pulse);
+    ui.enter_keyboard(&clock);
+    ui.receive_live(&clock, Update::Snapshot(key, Some(song.clone())));
+    assert!(!ui.model.details().media_pulse);
+    assert_eq!(panel(&ui).size.width, 372);
+    let mut regular = Controller::new();
+    regular.receive_live(&clock, Update::Snapshot(key, Some(song)));
+    regular.refresh("");
+    assert_eq!(panel(&regular).size.width, 216);
+    assert!(!regular.can_drop());
+}
+
+#[test]
+fn dragging_morphs_the_island_and_stale_file_actions_cannot_target_another_file() {
+    let clock = FakeClock::default();
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    step(&mut ui, &clock, Event::ShelfDrag(true));
+    assert_eq!(panel(&ui).size.height, 60);
+    step(&mut ui, &clock, Event::ShelfDrag(false));
+    assert_eq!(ui.model.view(), View::Idle);
+    let file = |name: &str| inv_island::ShelfItem {
+        name: name.into(),
+        path: format!("C:\\Test\\{name}"),
+        size_bytes: 34,
+        is_dir: false,
+    };
+    assert!(ui.stage(&clock, file("report.md")));
+    assert!(ui.on_card(Card::Shelf));
+    assert!(!ui.stage(&clock, file("REPORT.md")));
+    assert!(ui.stage(&clock, file("second.txt")));
+    ui.refresh("");
+    let rev = ui.model.details().shelf_revision;
+    assert!(
+        matches!(ui.activate(&clock,Action::ShelfReveal(0,rev)),Some(super::controller::Command::Reveal(item)) if item.name=="report.md")
+    );
+    press(&mut ui, &clock, Action::ShelfRemove(0, rev));
+    assert!(ui.activate(&clock, Action::ShelfReveal(0, rev)).is_none());
+    press(&mut ui, &clock, Action::ShelfRemove(0, rev));
+    assert_eq!(ui.model.details().shelf[0].name, "second.txt");
+    ui.dismiss(&clock);
+    ui.refresh("12:34");
+    assert!(panel(&ui).labels.iter().all(|l| !l.text.contains("second")));
+    press(&mut ui, &clock, Action::Jump(Card::Shelf));
+    assert!(ui.on_card(Card::Shelf));
+    step(&mut ui, &clock, Event::Locked(true));
+    assert!(!ui.stage(&clock, file("private.pdf")));
+    assert!(ui.model.details().shelf.is_empty());
+}
+
+#[test]
+fn note_requires_focus_and_handles_surrogates_navigation_paste_and_lock() {
+    use inv_island::NoteEdit;
+    let clock = FakeClock::default();
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    ui.enter_keyboard(&clock);
+    press(&mut ui, &clock, Action::Card(Card::Note));
+    ui.input_char(&clock, 65);
+    assert!(ui.model.details().note.is_empty());
+    step(&mut ui, &clock, Event::NoteFocus(true));
+    for c in "A🌙C".encode_utf16() {
+        ui.input_char(&clock, c);
+    }
+    ui.edit(&clock, NoteEdit::Left);
+    ui.input_char(&clock, 8);
+    ui.input_char(&clock, 66);
+    ui.input_char(&clock, 13);
+    assert_eq!(ui.model.details().note, "AB\nC");
+    ui.edit(&clock, NoteEdit::Home);
+    ui.edit(&clock, NoteEdit::Delete);
+    ui.edit(&clock, NoteEdit::End);
+    ui.edit(&clock, NoteEdit::Paste(" café".into()));
+    assert_eq!(ui.model.details().note, "B\nC café");
+    ui.edit(&clock, NoteEdit::Paste("🟣".repeat(2100)));
+    assert!(ui.model.details().note.len() <= inv_island::NOTE_CAP);
+    ui.dismiss(&clock);
+    ui.refresh("11:01");
+    assert!(
+        panel(&ui)
+            .buttons
+            .iter()
+            .any(|b| b.action == Action::Jump(Card::Note))
+    );
+    assert!(panel(&ui).labels.iter().all(|l| !l.text.contains("café")));
+    press(&mut ui, &clock, Action::Jump(Card::Note));
+    assert!(ui.on_card(Card::Note));
+    assert!(!ui.editing());
+    ui.feedback(Card::Note, "Try tray Keyboard controls");
+    ui.refresh("");
+    assert!(
+        panel(&ui)
+            .labels
+            .iter()
+            .any(|l| l.text == "Try tray Keyboard controls")
+    );
+    assert!(matches!(
+        ui.activate(&clock, Action::NoteEditFocus),
+        Some(super::controller::Command::Edit)
+    ));
+    ui.refresh("");
+    assert!(
+        panel(&ui)
+            .labels
+            .iter()
+            .all(|l| l.text != "Try tray Keyboard controls")
+    );
+    step(&mut ui, &clock, Event::Locked(true));
+    assert!(ui.model.details().note.is_empty());
+    assert_eq!(ui.model.details().caret, 0);
+}
+
+#[test]
 fn cards_are_opt_in_and_only_available_while_pinned() {
     for (cards, diagnostic) in [(false, false), (true, true), (false, true), (true, false)] {
         let mut clock = FakeClock::default();
@@ -109,8 +249,8 @@ fn cards_are_opt_in_and_only_available_while_pinned() {
         step(&mut ui, &clock, Event::Pointer(Pointer::BodyClick));
         if cards && !diagnostic {
             assert_eq!(panel(&ui).size.height, 120);
-            assert_eq!(panel(&ui).buttons.len(), 4);
-            assert_eq!(panel(&ui).buttons[3].action, Action::HideTen);
+            assert_eq!(panel(&ui).buttons.len(), 6);
+            assert_eq!(panel(&ui).buttons[5].action, Action::HideTen);
         } else {
             assert_eq!(panel(&ui), &hover);
         }
@@ -130,7 +270,7 @@ fn settings_are_explicit_retryable_and_retire_when_the_card_closes() {
     assert_eq!(ui.selected(), Some(Action::Card(Card::Controls)));
     enter(&mut ui, &clock);
     assert_eq!(panel(&ui).active_card, Card::Controls);
-    assert_eq!(panel(&ui).buttons.len(), 5);
+    assert_eq!(panel(&ui).buttons.len(), 7);
     assert!(
         ui.activate(&clock, Action::Timer(TimerAction::Start))
             .is_none()
@@ -818,6 +958,7 @@ fn departing_layer_is_not_interactive_and_action_changes_cancel_a_press() {
     });
     let new = Panel::new(96, 28);
     let mut window = super::Window {
+        drop_target: None,
         ui: music(&clock),
         adapter: None,
         loader: None,
