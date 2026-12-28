@@ -1,6 +1,6 @@
 # INV Island · Phase 2
 
-**Phase 2 · Skydive verified · Motion and P2.3 rendering optimizations verified · Ready for P2.4 review**
+**Phase 2 · Skydive, motion and P2.3 rendering verified · P2.4 opt-in cards under review**
 
 **Open Skydive** is available in the [opt-in Windows tray build](milestones/P2-skydive.md). Invi confirmed the live menu launches it directly. This is the only assistant integration in scope. Keep the compact island dedicated to playback and focus. Opening an external app always takes an explicit command.
 
@@ -16,8 +16,8 @@ flowchart TD
     C --> D{"Motion and resource targets met?"}
     D -->|No| A
     D -->|Yes| E["Review Mac-inspired controls with Invi"]
-    R["0.1 acceptance and five daily sessions"] --> E
-    E --> F["P2.4 · Test one control at a time"]
+    E --> F["P2.4 · Try Quick Hide and Windows audio shortcuts with --cards"]
+    R["0.1 acceptance and five daily sessions"] --> G
     F --> G["P2.5 · Compare and package a 0.2 candidate"]
 ```
 
@@ -27,7 +27,7 @@ flowchart TD
 | P2.1 · Profile | Use the same hardware, scale, power mode, release settings and workload for baseline and changes. Add opt-in timings around geometry, rasterization, text and submission. Count allocations and GDI handles. | [Baseline recorded](milestones/P2-1-profile.md) ([raw JSON](evidence/phase2/p2-1-baseline.json)). CPU, memory, allocations, GDI handles and frame intervals measured across idle, 30 open/close cycles, 100 expansions, timer ticks, track changes, rapid reversals and 100%/125%/150% DPI. |
 | P2.2 · Motion | Retarget the [resize](../src/desktop/geometry.rs), crossfade [native layers](../src/desktop/paint.rs) and schedule [frame deadlines](../src/desktop/mod.rs) against display cadence. | [Native frame samples and submission timings](milestones/P2-2-motion.md) at 100%, 125% and 150%. Check perceived motion and displayed frames separately. |
 | P2.3 · Optimize | Start with the largest measured cost. Try one change per comparison. Keep only repeatable improvements. | [Backdrop comparison](milestones/P2-2-motion.md) and [P2.3 stall, text, artwork, and control optimizations](milestones/P2-3-optimize.md) recorded (`text_us` `1.1 ms -> 3–4 µs` paired, artwork/controls/Frame-1 anchor headless pixel-exact verified). |
-| P2.4 · Quick controls | Choose one repeated need from the [daily log](milestones/M5-daily-review.md). Keep secondary actions in the tray or pinned detail. | Test the real workflow with both skins, keyboard, mouse, reduced motion and Flow Launcher. |
+| P2.4 · Quick controls | [Opt-in cards](milestones/P2-4-cards.md) add Quick Hide and two Windows Settings shortcuts to pinned detail. | Compare each action against the [daily log](milestones/M5-daily-review.md). Check real use with both skins, keyboard, mouse, reduced motion and Flow Launcher. |
 | P2.5 · Release review | Run the original R1–R10 checks on the candidate, including local operation with no assistant installed. Keep launch actions separate from offline workloads. | Record build identity, before/after results, observed regressions, owner decision and rollback instructions. |
 
 ## Motion and rendering contract
@@ -59,7 +59,8 @@ At the [five-session review](milestones/M5-daily-review.md), total interruptions
 | Signal from actual use | Smallest experiment | Success specific to this experiment |
 |---|---|---|
 | Needed a shorter session and resorted to another timer or cancelled early | **Quick Focus** below | Start the intended duration in one activation from detail. No external timer or diagnostic launch. |
-| Repeatedly opened the tray to get the pill out of the way for ten minutes | **Quick Hide** alternative | One activation from pinned or keyboard detail hides the surface. Timer and playback continue. Existing tray Show restores it early. |
+| Repeatedly opened the tray to get the pill out of the way for ten minutes | **Quick Hide** pilot | One activation from pinned or keyboard detail hides the surface. Timer and playback continue. Existing tray Show restores it early. |
+| Repeatedly navigated Windows Settings to manage audio | **Controls** pilot | Reach the requested Volume mixer or Bluetooth page and return to the same task without losing input. |
 | Repeatedly lost a file while switching windows | **File shelf** feasibility only | Stage and locate one local test file without reading contents, altering the original or leaving a reference after clearing. |
 | A tab missed a click, a media command went to the wrong app or typing moved | Fix the underlying 0.1 defect first | Reproduce it, add a regression check and verify the correction on Windows. |
 
@@ -100,7 +101,9 @@ Work in small commits on the accepted baseline. Attach the build ID, commands, e
 
 **Test the actual row.** The [foreground harness](../tools/foreground-m5.py) assumes a five-minute diagnostic start. Keep that regression. Add a separate pilot case that locates each duration by its accessible name, invokes it, verifies the initial countdown and types at the same caret. Run once with keyboard controls and once with pointer input. Use the pilot alone for the full 25-minute scenario.
 
-## Other control experiments
+## P2.4 cards and other control experiments
+
+Invi selected Quick Hide and Windows audio settings for the first [cards pilot](milestones/P2-4-cards.md). Launch with `--cards` and pin the panel. Quick Focus remains a proposal. The five-session review still governs promotion.
 
 **Audio.** Use a closed set of Windows Settings destinations. Open Volume mixer or Bluetooth only on selection. Test unavailable handlers, focus handoff and access with the keyboard. Add no device polling or global audio hooks.
 

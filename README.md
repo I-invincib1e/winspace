@@ -29,6 +29,20 @@ cargo test --offline --locked
 cargo build --release --offline --locked
 ```
 
+### Try the opt-in cards
+
+Exit any running copy from the tray. Run the current source build from the repository root.
+
+```powershell
+cargo run --release --offline --locked -- --cards
+```
+
+Click the island body to pin it or choose **Keyboard controls** in the tray. **Activity** keeps the focus timer handy. **Controls** opens shortcuts to Windows **Volume mixer** and **Bluetooth**. Either card offers **Hide 10 min**. Playback and the timer continue while hidden. Choose **Show** in the tray to return early.
+
+Launch without `--cards` to return to the standard layout. The packaged RC3 stays unchanged. See the [preview and test results](docs/milestones/P2-4-cards.md).
+
+### Other build options
+
 Optional Phase 2 Skydive tray launcher feature:
 ```powershell
 cargo test --offline --locked --features skydive

@@ -1,5 +1,11 @@
 # INV Island decisions
 
+## Phase 2 · 28 December 2026 · Opt-in cards for Quick Hide and Windows Settings
+
+Invi chose to continue the cards draft, starting with Quick Hide and Windows audio settings. The [P2.4 pilot](milestones/P2-4-cards.md) uses `--cards` and adds a footer only when pinned. Activity and Controls share the media row. Hide reuses the tray's ten-minute timer. The only settings actions request the native Volume mixer and Bluetooth pages. The host leaves device selection and volume changes to Windows.
+
+Keep the compact, hover and five-minute diagnostic layouts unchanged. Leave the other draft cards and system integrations inactive. The [daily review](milestones/M5-daily-review.md) and a separate owner decision are still pending before any change to the default launch.
+
 ## Phase 2 · 28 December 2026 · P2.3 stall diagnosis, CPU mask/artwork caching and frame anchoring
 
 Per-frame GDI font churn (`CreateFontW`/`DeleteObject`) caused up to `35–88 ms` stalls and ~`1.1 ms` median text overhead, while repeated album-art lamination, redundant `Timer` ring `atan2` calls, and per-pixel control shading dominated `shapes_us` (`1.1–2.4 ms`). To remove both without keeping GDI objects alive at rest:
