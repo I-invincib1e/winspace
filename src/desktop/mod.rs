@@ -38,7 +38,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::w;
 
 use crate::skin::Preset;
-use controller::{Controller, SystemChange};
+use controller::{Command, Controller, SettingsPage, SystemChange};
 use geometry::{Geometry, Hit};
 use panel::Panel;
 
@@ -271,9 +271,9 @@ fn reduced_motion() -> bool {
 }
 
 fn message_loop(hwnd: HWND) -> io::Result<()> {
-    if std::env::args_os().any(|arg| arg == "--test-focus-5m") {
-        WINDOW.with_borrow_mut(|w| w.ui.model = inv_island::Island::five_minute_test());
-    }
+    let cards = std::env::args_os().any(|arg| arg == "--cards");
+    let diagnostic = std::env::args_os().any(|arg| arg == "--test-focus-5m");
+    WINDOW.with_borrow_mut(|w| w.ui.configure(cards, diagnostic));
     // An unswitched test desktop has no Explorer notification area. Keep
     // failures fatal for every regular launch, including packaged users.
     if let Err(error) = tray::install(hwnd) {
@@ -418,6 +418,7 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
         None
     };
     let now = Uptime.now();
+    let mut restore_on_hide = None;
     let (visible, was_visible, changed, deadline, pin_change) = WINDOW.with_borrow_mut(|window| {
         let ui = &mut window.ui;
         let old = ui.panel.clone();
@@ -429,6 +430,11 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
             ui.model.dispatch(&Uptime, Event::Pointer(edge));
         }
         change(ui);
+        // Quick Hide clears keyboard mode before the panel disappears. Later
+        // refreshes also clear focus on lock, which must not activate an app.
+        if old_focus.is_some() && ui.focus.is_none() {
+            restore_on_hide = Some(window.return_to);
+        }
         let switched = ui.key.generation != generation;
         if switched {
             window.hot = None;
@@ -509,6 +515,9 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
             profile::clear_pending();
             TREE.with(|tree| tree.clear());
             paint::clear_caches();
+            if let Some(previous) = restore_on_hide {
+                input::restore(hwnd, previous);
+            }
             ShowWindow(hwnd, SW_HIDE);
         } else if !was_visible {
             profile::stage_update(t_upd);
@@ -670,15 +679,33 @@ fn dismiss(hwnd: HWND, restore: bool) {
 }
 
 fn activate(hwnd: HWND, action: panel::Action) {
-    let mut intent = None;
-    update(hwnd, |ui| intent = ui.activate(&Uptime, action));
-    if let Some(intent) = intent {
-        WINDOW.with_borrow(|w| {
+    let mut command = None;
+    update(hwnd, |ui| command = ui.activate(&Uptime, action));
+    match command {
+        Some(Command::Media(intent)) => WINDOW.with_borrow(|w| {
             if let Some(adapter) = &w.adapter {
                 adapter.control(intent);
             }
-        });
+        }),
+        Some(Command::Settings(page)) => {
+            // Shell activation may dispatch nested messages. Never hold a
+            // window borrow here or reclaim focus from Windows Settings.
+            let accepted = open_settings(hwnd, page);
+            update(hwnd, |ui| ui.settings_result(&Uptime, accepted));
+        }
+        None => {}
     }
+}
+
+fn open_settings(hwnd: HWND, page: SettingsPage) -> bool {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    let uri = match page {
+        SettingsPage::VolumeMixer => w!("ms-settings:apps-volume"),
+        SettingsPage::Bluetooth => w!("ms-settings:bluetooth"),
+    };
+    // SAFETY: The only destinations are static, null-terminated system URIs.
+    let result = unsafe { ShellExecuteW(hwnd, w!("open"), uri, null(), null(), SW_SHOWNORMAL) };
+    result as isize > 32
 }
 
 fn pointer_feedback(hwnd: HWND, point: Option<POINT>) {

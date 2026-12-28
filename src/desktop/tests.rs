@@ -6,7 +6,7 @@ use windows_sys::Win32::Foundation::POINT;
 use super::controller::Controller;
 use super::media::{EDGE, Key, Update};
 use super::panel::Artwork;
-use inv_island::Media;
+use inv_island::{Card, Media};
 
 fn track(clock: &FakeClock, ui: &mut Controller, key: Key, title: &str, playback: Playback) {
     use Transport::*;
@@ -56,7 +56,7 @@ fn step(ui: &mut Controller, clock: &FakeClock, event: Event) {
 }
 
 fn press(ui: &mut Controller, clock: &FakeClock, action: Action) {
-    if let Some(intent) = ui.activate(clock, action) {
+    if let Some(super::controller::Command::Media(intent)) = ui.activate(clock, action) {
         assert_eq!(intent.generation, ui.key.generation);
         let mut key = ui.key;
         let mut playback = Playback::Playing;
@@ -84,6 +84,176 @@ fn press(ui: &mut Controller, clock: &FakeClock, action: Action) {
 fn enter(ui: &mut Controller, clock: &FakeClock) {
     let action = ui.selected().expect("a focused control");
     press(ui, clock, action);
+}
+
+#[test]
+fn cards_are_opt_in_and_only_available_while_pinned() {
+    for (cards, diagnostic) in [(false, false), (true, true), (false, true), (true, false)] {
+        let mut clock = FakeClock::default();
+        let mut ui = Controller::new();
+        ui.configure(cards, diagnostic);
+        step(&mut ui, &clock, Event::Pointer(Pointer::Enter));
+        clock.advance(Duration::from_millis(250));
+        step(&mut ui, &clock, Event::Tick);
+        let hover = panel(&ui).clone();
+        assert_eq!(hover.size.height, 76);
+        assert_eq!(hover.buttons.len(), 1);
+        let start = if diagnostic {
+            TimerAction::StartFive
+        } else {
+            TimerAction::Start
+        };
+        assert_eq!(hover.buttons[0].action, Action::Timer(start));
+        press(&mut ui, &clock, Action::HideTen);
+        assert_eq!(panel(&ui), &hover);
+        step(&mut ui, &clock, Event::Pointer(Pointer::BodyClick));
+        if cards && !diagnostic {
+            assert_eq!(panel(&ui).size.height, 120);
+            assert_eq!(panel(&ui).buttons.len(), 4);
+            assert_eq!(panel(&ui).buttons[3].action, Action::HideTen);
+        } else {
+            assert_eq!(panel(&ui), &hover);
+        }
+    }
+}
+
+#[test]
+fn settings_are_explicit_retryable_and_retire_when_the_card_closes() {
+    use super::controller::{Command, SettingsPage};
+    let clock = FakeClock::default();
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    ui.enter_keyboard(&clock);
+    assert!(ui.activate(&clock, Action::OpenMixer).is_none());
+    ui.tab(false);
+    ui.tab(false);
+    assert_eq!(ui.selected(), Some(Action::Card(Card::Controls)));
+    enter(&mut ui, &clock);
+    assert_eq!(panel(&ui).active_card, Card::Controls);
+    assert_eq!(panel(&ui).buttons.len(), 5);
+    assert!(
+        ui.activate(&clock, Action::Timer(TimerAction::Start))
+            .is_none()
+    );
+    assert!(matches!(
+        ui.model.view(),
+        View::Expanded { focus: None, .. }
+    ));
+    for (action, expected) in [
+        (Action::OpenMixer, SettingsPage::VolumeMixer),
+        (Action::OpenBluetooth, SettingsPage::Bluetooth),
+    ] {
+        assert!(
+            matches!(ui.activate(&clock, action), Some(Command::Settings(page)) if page == expected)
+        );
+        ui.settings_result(&clock, false);
+        ui.refresh("");
+        assert!(
+            panel(&ui)
+                .labels
+                .iter()
+                .any(|l| l.text.contains("Try again"))
+        );
+        assert!(ui.model.pinned());
+    }
+    ui.settings_result(&clock, true);
+    ui.refresh("09:41");
+    assert!(ui.focus.is_none());
+    assert_eq!(ui.model.view(), View::Idle);
+    assert!(ui.activate(&clock, Action::OpenBluetooth).is_none());
+    ui.enter_keyboard(&clock);
+    assert_eq!(panel(&ui).active_card, Card::Activity);
+    assert_eq!(ui.selected(), Some(Action::Timer(TimerAction::Start)));
+}
+
+#[test]
+fn controls_keep_keyboard_selection_when_a_player_appears_or_leaves() {
+    let clock = FakeClock::default();
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    ui.enter_keyboard(&clock);
+    press(&mut ui, &clock, Action::Card(Card::Controls));
+    assert_eq!(ui.selected(), Some(Action::OpenMixer));
+    ui.tab(false);
+    assert_eq!(ui.selected(), Some(Action::OpenBluetooth));
+    let key = Key {
+        generation: 1,
+        revision: 1,
+    };
+    track(&clock, &mut ui, key, "Night Signal", Playback::Playing);
+    assert_eq!(ui.selected(), Some(Action::OpenBluetooth));
+    assert_eq!(panel(&ui).size.height, 188);
+    ui.receive(&clock, Update::Snapshot(key, None));
+    ui.refresh("");
+    assert_eq!(ui.selected(), Some(Action::OpenBluetooth));
+    assert_eq!(panel(&ui).size.height, 120);
+    ui.dismiss(&clock);
+    ui.refresh("09:41");
+    assert_eq!(ui.model.view(), View::Idle);
+    assert!(ui.activate(&clock, Action::OpenBluetooth).is_none());
+    ui.enter_keyboard(&clock);
+    assert_eq!(panel(&ui).active_card, Card::Activity);
+}
+
+#[test]
+fn quick_hide_returns_to_compact_with_a_paused_timer_at_ten_minutes() {
+    let mut clock = FakeClock::default();
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    ui.enter_keyboard(&clock);
+    press(&mut ui, &clock, Action::Timer(TimerAction::Start));
+    clock.advance(Duration::from_secs(30));
+    press(&mut ui, &clock, Action::Timer(TimerAction::Pause));
+    press(&mut ui, &clock, Action::Card(Card::Controls));
+    press(&mut ui, &clock, Action::HideTen);
+    clock.advance(Duration::from_millis(599_999));
+    step(&mut ui, &clock, Event::Tick);
+    assert!(ui.panel.is_none());
+    clock.advance(Duration::from_millis(1));
+    step(&mut ui, &clock, Event::Tick);
+    assert!(matches!(ui.model.view(), View::Focus(t) if t.paused && t.seconds == 1470));
+    assert!(ui.focus.is_none() && !ui.model.pinned());
+    assert_eq!(ui.model.next_deadline(), None);
+    step(&mut ui, &clock, Event::Pointer(Pointer::BodyClick));
+    assert_eq!(panel(&ui).active_card, Card::Activity);
+}
+
+#[test]
+fn quick_hide_preserves_playback_and_respects_early_show_and_suppression() {
+    let mut clock = FakeClock::default();
+    let mut ui = music(&clock);
+    ui.configure(true, false);
+    ui.enter_keyboard(&clock);
+    press(&mut ui, &clock, Action::Timer(TimerAction::Start));
+    ui.tab(true);
+    assert_eq!(ui.selected(), Some(Action::HideTen));
+    enter(&mut ui, &clock);
+    assert!(ui.panel.is_none() && ui.focus.is_none() && !ui.model.pinned());
+    assert_eq!(ui.model.next_deadline(), Some(Duration::from_secs(600)));
+    clock.advance(Duration::from_secs(10));
+    step(&mut ui, &clock, Event::Show);
+    assert!(matches!(ui.model.view(), View::MusicAndFocus(m, t)
+        if m.playback == Playback::Playing && t.seconds == 1490));
+    clock.advance(Duration::from_secs(1000));
+    step(&mut ui, &clock, Event::Pointer(Pointer::BodyClick));
+    press(&mut ui, &clock, Action::Card(Card::Controls));
+    press(&mut ui, &clock, Action::HideTen);
+    step(&mut ui, &clock, Event::FullScreen(true));
+    clock.advance(Duration::from_secs(600));
+    assert_eq!(ui.model.dispatch(&clock, Event::Tick), None);
+    assert_eq!(ui.model.view(), View::Hidden);
+    assert_eq!(
+        ui.model.dispatch(&clock, Event::FullScreen(false)),
+        Some(CompletionId(1))
+    );
+    assert_eq!(ui.model.dispatch(&clock, Event::Tick), None);
+    ui.refresh("");
+    press(
+        &mut ui,
+        &clock,
+        Action::Timer(TimerAction::Done(CompletionId(1))),
+    );
+    assert!(matches!(ui.model.view(), View::Music(m) if m.playback == Playback::Playing));
 }
 
 #[test]
@@ -640,30 +810,13 @@ fn retargeting_during_resize_keeps_layers_and_weights_continuous() {
 fn departing_layer_is_not_interactive_and_action_changes_cancel_a_press() {
     let clock = FakeClock::default();
     let old_action = Action::Timer(TimerAction::Start);
-    let old = Panel {
-        size: Size {
-            width: 264,
-            height: 36,
-        },
-        labels: Vec::new(),
-        buttons: vec![Button {
-            bounds: Bounds(180, 4, 72, 28),
-            action: old_action,
-            enabled: true,
-        }],
-        artwork: None,
-        divider: false,
-    };
-    let new = Panel {
-        size: Size {
-            width: 96,
-            height: 28,
-        },
-        labels: Vec::new(),
-        buttons: Vec::new(),
-        artwork: None,
-        divider: false,
-    };
+    let mut old = Panel::new(264, 36);
+    old.buttons.push(Button {
+        bounds: Bounds(180, 4, 72, 28),
+        action: old_action,
+        enabled: true,
+    });
+    let new = Panel::new(96, 28);
     let mut window = super::Window {
         ui: music(&clock),
         adapter: None,

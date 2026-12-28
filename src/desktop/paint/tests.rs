@@ -72,6 +72,79 @@ fn preview(name: &str, width: usize, height: usize, data: &[u32]) {
 }
 
 #[test]
+fn pinned_card_controls_fit_both_skins_and_match_their_hit_bounds() {
+    use super::super::geometry::Hit;
+    use inv_island::Card;
+    let media = Media {
+        title: "Night Signal".into(),
+        artist: Some("Nova Vale".into()),
+        playback: Playback::Playing,
+        supported: vec![Transport::Previous, Transport::Pause, Transport::Next],
+    };
+    for preset in Preset::ALL {
+        let skin = Skin::parse(preset.source()).unwrap();
+        for player in [None, Some(&media)] {
+            let state = View::Expanded {
+                media: player,
+                focus: None,
+                actions: &[TimerAction::Start],
+            };
+            for (card, failed) in [
+                (Card::Activity, false),
+                (Card::Controls, false),
+                (Card::Controls, true),
+            ] {
+                let cover = skin.show_artwork.then(sample_cover);
+                let panel =
+                    Panel::build_with(state, None, cover, "", Some((card, failed))).unwrap();
+                assert_eq!(panel.size.width, 372);
+                assert_eq!(panel.size.height, if player.is_some() { 188 } else { 120 });
+                for dpi in [96, 120, 144] {
+                    let view = Geometry::new(dpi, panel.size);
+                    let width = view.px(panel.size.width) as usize;
+                    let height = view.px(panel.size.height) as usize;
+                    let data = pixels(view, &panel, Feedback::default(), &skin);
+                    assert_eq!(data[0], 0);
+                    assert_eq!(data[width * height - 1], 0);
+                    for (index, button) in panel.buttons.iter().enumerate() {
+                        let r = view.button_rect(&panel, button).unwrap();
+                        let point = POINT {
+                            x: (r.left + r.right) / 2,
+                            y: (r.top + r.bottom) / 2,
+                        };
+                        assert_eq!(view.hit(&panel, point), Hit::Control(button.action));
+                        assert_ne!(data[point.y as usize * width + point.x as usize], 0);
+                        for other in &panel.buttons[..index] {
+                            let b = view.rect(other.bounds);
+                            assert!(
+                                r.left >= b.right
+                                    || r.right <= b.left
+                                    || r.top >= b.bottom
+                                    || r.bottom <= b.top
+                            );
+                        }
+                    }
+                    let name = if failed {
+                        "error"
+                    } else if card == Card::Activity {
+                        "activity"
+                    } else {
+                        "controls"
+                    };
+                    let scene = if player.is_some() { "music" } else { "idle" };
+                    preview(
+                        &format!("cards-{}-{dpi}-{scene}-{name}", skin.name),
+                        width,
+                        height,
+                        &data,
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn native_panels_scale_with_clear_corners_and_luminous_glass_centres() {
     use TimerAction::*;
     use Transport::{Next, Play, Previous};

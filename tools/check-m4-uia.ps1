@@ -4,6 +4,7 @@ param(
     [string]$Executable,
     [ValidateRange(1,100)][int]$Cycles = 1,
     [switch]$PrivateDesktop,
+    [switch]$Cards,
     [ValidateSet('Monochrome','Obsidian')][string]$Skin = 'Monochrome'
 )
 $ErrorActionPreference = 'Stop'
@@ -30,6 +31,10 @@ $start.UseShellExecute = $false
 if ($PrivateDesktop) {
     if (!$env:INV_M5_DESKTOP) { throw 'Launch through private-m5.py' }
     $start.Arguments = '--test-desktop'
+}
+if ($Cards) {
+    if (!$PrivateDesktop) { throw 'Use the private desktop for the cards test.' }
+    $start.Arguments += ' --cards'
 }
 $local = Join-Path $target ('m4-uia-' + [guid]::NewGuid())
 $folder = Join-Path $local 'INVIsland\skins'
@@ -94,6 +99,19 @@ try {
         } while ($limit.ElapsedMilliseconds -lt 1200)
         throw "Previous action remained available after Invoke"
     }
+    function Invoke-PanelButton($Button) {
+        $Button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    }
+    function Invoke-LocalClick($Button) {
+        if (!(Test-IslandWindow)) { throw 'Wrong island window' }
+        $bounds = $Button.Cached.BoundingRectangle
+        $shell = $root.Current.BoundingRectangle
+        $x = [int]($bounds.Left + $bounds.Width / 2 - $shell.Left)
+        $y = [int]($bounds.Top + $bounds.Height / 2 - $shell.Top)
+        $point = ($y -shl 16) -bor $x
+        [void][IslandProbe]::PostMessageW($window, 513, 1, $point)
+        [void][IslandProbe]::PostMessageW($window, 514, 0, $point)
+    }
     function Wait-PanelAction([string]$Expected) {
         $limit = [Diagnostics.Stopwatch]::StartNew()
         do {
@@ -135,12 +153,36 @@ try {
             }
         }
         Invoke-BodyClick
+        if ($Cards) {
+            Start-Sleep -Milliseconds 250
+            $controls = Wait-PanelAction 'Show Controls card'
+            $timer = Wait-PanelAction $steps[0]
+            Invoke-LocalClick $controls
+            Wait-RetiredButton $timer
+            # Inspect the Windows launch actions without opening Settings.
+            $mixer = Wait-PanelAction 'Open Windows Volume Mixer'
+            [void](Wait-PanelAction 'Open Windows Bluetooth settings')
+            Invoke-PanelButton (Wait-PanelAction 'Show Activity card')
+            Wait-RetiredButton $mixer
+            Write-Host "Cycle $cycle passed card navigation and audio shortcut discovery"
+        }
         for ($i = 0; $i -lt $steps.Count; $i++) {
             $requested = Wait-PanelAction $steps[$i]
             if ($i -lt $steps.Count - 1) {
-                $requested.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                Invoke-PanelButton $requested
                 Wait-RetiredButton $requested
             }
+        }
+        if ($Cards -and $cycle -eq $Cycles) {
+            Invoke-PanelButton (Wait-PanelAction 'Hide island for 10 minutes')
+            for ($j = 0; $j -lt 60 -and [IslandProbe]::IsWindowVisible($window); $j++) {
+                Start-Sleep -Milliseconds 20
+            }
+            if ([IslandProbe]::IsWindowVisible($window) -or $app.HasExited) {
+                throw 'Quick Hide did not hide the running island.'
+            }
+            Write-Host "Cycle $cycle passed timer sequence and Quick Hide"
+            break
         }
         Invoke-BodyClick
         if ($Skin -eq 'Obsidian') {

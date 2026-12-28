@@ -52,10 +52,142 @@ impl Media {
     }
 }
 
+/// Active card displayed when the island is expanded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Card {
+    #[default]
+    Activity,
+    Controls,
+    Shelf,
+    Note,
+}
+
+/// Short-lived compact overlay triggered by system events or file drag-over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HudKind {
+    Volume {
+        percent: u8,
+        muted: bool,
+    },
+    Brightness {
+        percent: u8,
+    },
+    Power {
+        percent: Option<u8>,
+        charging: bool,
+        ac: bool,
+    },
+    ShelfDrop {
+        count: usize,
+    },
+}
+
+/// Camera and microphone hardware-use indicator state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PrivacyStatus {
+    pub camera: bool,
+    pub mic: bool,
+}
+
+/// Active player timeline snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MediaTimeline {
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub seekable: bool,
+}
+
+/// Power adapter and battery state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PowerStatus {
+    pub known: bool,
+    pub ac: bool,
+    pub charging: bool,
+    pub percent: Option<u8>,
+}
+
+/// Audio output device summary for the Controls card.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AudioDevice {
+    pub id: String,
+    pub name: String,
+    pub active: bool,
+}
+
+/// Master output volume and available output endpoints.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AudioStatus {
+    pub available: bool,
+    pub volume: u8,
+    pub muted: bool,
+    pub devices: Vec<AudioDevice>,
+}
+
+/// Lightweight CPU and memory telemetry sampled while Controls is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SystemStats {
+    pub cpu_pct: u8,
+    pub ram_pct: u8,
+    pub ram_used_tenths_gb: u16,
+    pub ram_total_tenths_gb: u16,
+}
+
+/// Local file reference staged on the Dropover-style File Shelf.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShelfItem {
+    pub name: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub is_dir: bool,
+}
+
+/// Incremental edits for the ephemeral Quick Scratchpad.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NoteEdit {
+    Insert(char),
+    Backspace,
+    NewLine,
+    Replace(String),
+    Clear,
+}
+
+/// Borrowed snapshot of Dynamic Island card, telemetry, shelf, and scratchpad state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Details<'a> {
+    pub card: Card,
+    pub privacy: PrivacyStatus,
+    pub timeline: Option<MediaTimeline>,
+    pub power: PowerStatus,
+    pub audio: &'a AudioStatus,
+    pub brightness: Option<u8>,
+    pub stats: SystemStats,
+    pub shelf: &'a [ShelfItem],
+    pub shelf_drag_over: bool,
+    pub note: &'a str,
+    pub note_editing: bool,
+}
+
+const HUD_DURATION: Duration = Duration::from_millis(1600);
+const SHELF_CAP: usize = 8;
+const NOTE_CAP: usize = 2000;
+
 /// Callbacks transfer owned snapshots. A missing session clears only the media row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     MediaChanged(Option<Media>),
+    TimelineChanged(Option<MediaTimeline>),
+    AudioChanged { status: AudioStatus, notify: bool },
+    BrightnessChanged { percent: Option<u8>, notify: bool },
+    PowerChanged { status: PowerStatus, notify: bool },
+    PrivacyChanged(PrivacyStatus),
+    StatsChanged(SystemStats),
+    SelectCard(Card),
+    ShelfDrag(bool),
+    ShelfDrop(Vec<ShelfItem>),
+    ShelfRemove(usize),
+    ShelfClear,
+    NoteFocus(bool),
+    NoteEdit(NoteEdit),
     Timer(TimerAction),
     Pointer(Pointer),
     Hide,
@@ -75,6 +207,7 @@ pub enum View<'a> {
     Music(&'a Media),
     Focus(Countdown),
     MusicAndFocus(&'a Media, Countdown),
+    Hud(HudKind),
     Expanded {
         media: Option<&'a Media>,
         focus: Option<Countdown>,
@@ -102,9 +235,21 @@ pub struct Island {
     now: Duration,
     short_focus: bool,
     media: Option<Media>,
+    timeline: Option<MediaTimeline>,
     timer: Timer,
     visibility: Visibility,
     interaction: Interaction,
+    card: Card,
+    hud: Option<(HudKind, Duration)>,
+    privacy: PrivacyStatus,
+    audio: AudioStatus,
+    brightness: Option<u8>,
+    power: PowerStatus,
+    stats: SystemStats,
+    shelf: Vec<ShelfItem>,
+    shelf_drag_over: bool,
+    note: String,
+    note_editing: bool,
     exited: bool,
 }
 
@@ -125,6 +270,23 @@ impl Island {
         self.interaction == Interaction::Pinned
     }
 
+    /// Current snapshot of cards, system telemetry, shelf, and scratchpad state.
+    pub fn details(&self) -> Details<'_> {
+        Details {
+            card: self.card,
+            privacy: self.privacy,
+            timeline: self.timeline,
+            power: self.power,
+            audio: &self.audio,
+            brightness: self.brightness,
+            stats: self.stats,
+            shelf: &self.shelf,
+            shelf_drag_over: self.shelf_drag_over,
+            note: &self.note,
+            note_editing: self.note_editing,
+        }
+    }
+
     /// Timer deadlines precede input. A pointer reversal cancels an uncommitted
     /// hover even when the host delivers the edge late.
     pub fn dispatch(&mut self, clock: &impl Clock, event: Event) -> Option<CompletionId> {
@@ -137,9 +299,150 @@ impl Island {
         if self.visibility.until.is_some_and(|until| now >= until) {
             self.visibility.until = None;
         }
+        if self.hud.is_some_and(|(_, until)| now >= until) {
+            self.hud = None;
+        }
 
         match event {
-            Event::MediaChanged(media) => self.media = media,
+            Event::MediaChanged(media) => {
+                if media.is_none() {
+                    self.timeline = None;
+                }
+                self.media = media;
+            }
+            Event::TimelineChanged(timeline) => {
+                self.timeline = if self.media.is_some() { timeline } else { None };
+            }
+            Event::AudioChanged { status, notify } => {
+                if notify && !self.visibility.suppressed() && !self.interaction.expanded() {
+                    self.hud = Some((
+                        HudKind::Volume {
+                            percent: status.volume.min(100),
+                            muted: status.muted,
+                        },
+                        now + HUD_DURATION,
+                    ));
+                }
+                self.audio = status;
+            }
+            Event::BrightnessChanged { percent, notify } => {
+                if notify
+                    && let Some(pct) = percent
+                    && !self.visibility.suppressed()
+                    && !self.interaction.expanded()
+                {
+                    self.hud = Some((
+                        HudKind::Brightness {
+                            percent: pct.min(100),
+                        },
+                        now + HUD_DURATION,
+                    ));
+                }
+                self.brightness = percent.map(|p| p.min(100));
+            }
+            Event::PowerChanged { status, notify } => {
+                if notify
+                    && status.known
+                    && !self.visibility.suppressed()
+                    && !self.interaction.expanded()
+                {
+                    self.hud = Some((
+                        HudKind::Power {
+                            percent: status.percent,
+                            charging: status.charging,
+                            ac: status.ac,
+                        },
+                        now + HUD_DURATION,
+                    ));
+                }
+                self.power = status;
+            }
+            Event::PrivacyChanged(privacy) => self.privacy = privacy,
+            Event::StatsChanged(stats) => self.stats = stats,
+            Event::SelectCard(card) if !self.visibility.suppressed() => {
+                self.card = card;
+                if card != Card::Note {
+                    self.note_editing = false;
+                }
+            }
+            Event::ShelfDrag(dragging) if !self.visibility.suppressed() => {
+                self.shelf_drag_over = dragging;
+                if dragging {
+                    if self.interaction.expanded() {
+                        self.card = Card::Shelf;
+                        self.note_editing = false;
+                    }
+                } else if matches!(self.hud, Some((HudKind::ShelfDrop { .. }, _))) {
+                    self.hud = None;
+                }
+            }
+            Event::ShelfDrop(items) if !self.visibility.suppressed() => {
+                self.shelf_drag_over = false;
+                if matches!(self.hud, Some((HudKind::ShelfDrop { .. }, _))) {
+                    self.hud = None;
+                }
+                let mut added = false;
+                for item in items {
+                    if self.shelf.len() >= SHELF_CAP {
+                        break;
+                    }
+                    if !self
+                        .shelf
+                        .iter()
+                        .any(|existing| existing.path.eq_ignore_ascii_case(&item.path))
+                    {
+                        self.shelf.push(item);
+                        added = true;
+                    }
+                }
+                if added {
+                    self.card = Card::Shelf;
+                    self.note_editing = false;
+                    if !self.interaction.expanded() {
+                        self.interaction = Interaction::Pinned;
+                    }
+                }
+            }
+            Event::ShelfRemove(idx) if !self.visibility.suppressed() => {
+                if idx < self.shelf.len() {
+                    self.shelf.remove(idx);
+                }
+            }
+            Event::ShelfClear => self.shelf.clear(),
+            Event::NoteFocus(editing) if !self.visibility.suppressed() => {
+                self.note_editing =
+                    editing && self.interaction.expanded() && self.card == Card::Note;
+            }
+            Event::NoteEdit(edit) if !self.visibility.suppressed() => {
+                if self.interaction.expanded() && self.card == Card::Note {
+                    match edit {
+                        NoteEdit::Insert(ch) if self.note_editing => {
+                            if !ch.is_control() && self.note.len() + ch.len_utf8() <= NOTE_CAP {
+                                self.note.push(ch);
+                            }
+                        }
+                        NoteEdit::Backspace if self.note_editing => {
+                            self.note.pop();
+                        }
+                        NoteEdit::NewLine if self.note_editing => {
+                            if self.note.len() < NOTE_CAP {
+                                self.note.push('\n');
+                            }
+                        }
+                        NoteEdit::Replace(text) => {
+                            self.note.clear();
+                            for ch in text.chars() {
+                                if self.note.len() + ch.len_utf8() > NOTE_CAP {
+                                    break;
+                                }
+                                self.note.push(ch);
+                            }
+                        }
+                        NoteEdit::Clear => self.note.clear(),
+                        _ => {}
+                    }
+                }
+            }
             Event::Hide => {
                 self.visibility.hidden = true;
                 self.visibility.until = None;
@@ -152,7 +455,16 @@ impl Island {
                 self.visibility.hidden = false;
                 self.visibility.until = None;
             }
-            Event::Locked(locked) => self.visibility.locked = locked,
+            Event::Locked(locked) => {
+                self.visibility.locked = locked;
+                if locked {
+                    self.shelf.clear();
+                    self.shelf_drag_over = false;
+                    self.note_editing = false;
+                    self.privacy = PrivacyStatus::default();
+                    self.hud = None;
+                }
+            }
             Event::FullScreen(full_screen) => self.visibility.full_screen = full_screen,
             Event::Exit => {
                 *self = Self {
@@ -165,14 +477,33 @@ impl Island {
             Event::Pointer(pointer) if !self.visibility.suppressed() => {
                 self.interaction.apply(now, pointer)
             }
-            Event::Timer(_) | Event::Pointer(_) | Event::Tick | Event::Wake => {}
+            Event::SelectCard(_)
+            | Event::ShelfDrag(_)
+            | Event::ShelfDrop(_)
+            | Event::ShelfRemove(_)
+            | Event::NoteFocus(_)
+            | Event::NoteEdit(_)
+            | Event::Timer(_)
+            | Event::Pointer(_)
+            | Event::Tick
+            | Event::Wake => {}
         }
 
         if self.visibility.suppressed() {
             self.interaction = Interaction::Compact;
+            self.card = Card::Activity;
+            self.hud = None;
+            self.shelf_drag_over = false;
+            self.note_editing = false;
             return None;
         }
         self.interaction.reconcile(now);
+        if !self.interaction.expanded() {
+            self.card = Card::Activity;
+            self.note_editing = false;
+        } else {
+            self.hud = None;
+        }
         self.timer.reveal(now)
     }
 
@@ -201,6 +532,14 @@ impl Island {
                 actions,
             };
         }
+        if self.shelf_drag_over {
+            return View::Hud(HudKind::ShelfDrop {
+                count: self.shelf.len(),
+            });
+        }
+        if let Some((kind, _)) = self.hud {
+            return View::Hud(kind);
+        }
         match (media, focus) {
             (None, None) => View::Idle,
             (Some(track), None) => View::Music(track),
@@ -217,9 +556,15 @@ impl Island {
             Some(_) => None,
             None => self.interaction.deadline(),
         };
+        let hud = if self.timer.completion(self.now).is_some() || self.interaction.expanded() {
+            None
+        } else {
+            self.hud.map(|(_, until)| until)
+        };
         [
             self.visibility.until,
             detail,
+            hud,
             self.timer
                 .next_deadline(self.now, !self.visibility.suppressed()),
         ]

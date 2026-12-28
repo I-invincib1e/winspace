@@ -1416,6 +1416,139 @@ impl Raster<'_> {
                     over(&mut d, [0., 0., 0.], check(x, y - 0.7 * dip, 0.) * 0.30);
                     over(&mut d, accent, check(x, y, 0.));
                 }
+                Symbol::Volume { muted, level } => {
+                    let body = |px: f32, py: f32| -> f32 {
+                        let box_dist = ((px + 0.42 * r).abs() - 0.18 * r).max(py.abs() - 0.24 * r);
+                        let cone_t = ((px + 0.28 * r) / (0.36 * r)).clamp(0., 1.);
+                        let cone_h = 0.24 * r + cone_t * 0.34 * r;
+                        let cone_x = (px + 0.10 * r).abs() - 0.18 * r;
+                        let cone_dist = cone_x.max(py.abs() - cone_h);
+                        let shape = (0.5 - box_dist.min(cone_dist)).clamp(0., 1.);
+                        if muted {
+                            shape
+                        } else {
+                            let arc_dist = length(px - 0.04 * r, py);
+                            let mut waves = 0.0f32;
+                            if px > 0.08 * r && level > 0 {
+                                let w1 = (0.14 * r).max(1.15);
+                                waves = waves.max(
+                                    (w1 * 0.5 + 0.5 - (arc_dist - 0.38 * r).abs()).clamp(0., 1.),
+                                );
+                                if level >= 45 {
+                                    waves = waves.max(
+                                        (w1 * 0.5 + 0.5 - (arc_dist - 0.65 * r).abs())
+                                            .clamp(0., 1.),
+                                    );
+                                }
+                            }
+                            shape.max(waves)
+                        }
+                    };
+                    over(&mut d, [0., 0., 0.], body(x, y - 0.55 * dip) * 0.30);
+                    over(&mut d, ink, body(x, y));
+                    if muted {
+                        let slash = stroke(
+                            x,
+                            y,
+                            (-0.55 * r, -0.55 * r),
+                            (0.65 * r, 0.55 * r),
+                            (0.16 * r).max(1.4),
+                        );
+                        over(&mut d, accent, slash);
+                    }
+                }
+                Symbol::Brightness => {
+                    let disc = (0.34 * r + 0.5 - length(x, y)).clamp(0., 1.);
+                    let w = (0.13 * r).max(1.15);
+                    let r0 = 0.54 * r;
+                    let r1 = 0.80 * r;
+                    let rays = stroke(x, y, (0., -r1), (0., -r0), w)
+                        .max(stroke(x, y, (0., r0), (0., r1), w))
+                        .max(stroke(x, y, (-r1, 0.), (-r0, 0.), w))
+                        .max(stroke(x, y, (r0, 0.), (r1, 0.), w));
+                    let diag = std::f32::consts::FRAC_1_SQRT_2;
+                    let drays = stroke(x, y, (-r1 * diag, -r1 * diag), (-r0 * diag, -r0 * diag), w)
+                        .max(stroke(
+                            x,
+                            y,
+                            (r0 * diag, -r0 * diag),
+                            (r1 * diag, -r1 * diag),
+                            w,
+                        ))
+                        .max(stroke(
+                            x,
+                            y,
+                            (-r1 * diag, r1 * diag),
+                            (-r0 * diag, r0 * diag),
+                            w,
+                        ))
+                        .max(stroke(
+                            x,
+                            y,
+                            (r0 * diag, r0 * diag),
+                            (r1 * diag, r1 * diag),
+                            w,
+                        ));
+                    let shape = disc.max(rays).max(drays);
+                    over(&mut d, [0., 0., 0.], shape * 0.25);
+                    over(&mut d, accent, shape);
+                }
+                Symbol::Power { charging } => {
+                    let w = (0.16 * r).max(1.4);
+                    let bolt = stroke(x, y, (0.20 * r, -0.72 * r), (-0.28 * r, 0.04 * r), w)
+                        .max(stroke(
+                            x,
+                            y,
+                            (-0.28 * r, 0.04 * r),
+                            (0.28 * r, -0.04 * r),
+                            w,
+                        ))
+                        .max(stroke(
+                            x,
+                            y,
+                            (0.28 * r, -0.04 * r),
+                            (-0.20 * r, 0.72 * r),
+                            w,
+                        ));
+                    over(&mut d, [0., 0., 0.], bolt * 0.28);
+                    over(&mut d, if charging { accent } else { ink }, bolt);
+                }
+                Symbol::Shelf => {
+                    let w = (0.15 * r).max(1.3);
+                    let arrow = stroke(x, y, (0., -0.68 * r), (0., 0.18 * r), w)
+                        .max(stroke(x, y, (-0.30 * r, -0.10 * r), (0., 0.20 * r), w))
+                        .max(stroke(x, y, (0.30 * r, -0.10 * r), (0., 0.20 * r), w));
+                    let tray = stroke(x, y, (-0.64 * r, 0.22 * r), (-0.64 * r, 0.56 * r), w)
+                        .max(stroke(x, y, (-0.64 * r, 0.56 * r), (0.64 * r, 0.56 * r), w))
+                        .max(stroke(x, y, (0.64 * r, 0.56 * r), (0.64 * r, 0.22 * r), w));
+                    let shape = arrow.max(tray);
+                    over(&mut d, [0., 0., 0.], shape * 0.25);
+                    over(&mut d, accent, arrow);
+                    over(&mut d, ink, tray);
+                }
+                Symbol::PrivacyDot(rgb) => {
+                    let c = channels(Color(rgb));
+                    let dist = length(x, y);
+                    let core = (0.68 * r + 0.5 - dist).clamp(0., 1.);
+                    let glow = ((r - dist) / r.max(1.)).clamp(0., 1.) * 0.32;
+                    over(&mut d, c, glow);
+                    over(&mut d, c, core);
+                }
+                Symbol::Wave(playing) => {
+                    let bars = |px: f32, py: f32| -> f32 {
+                        let col = (px / (r * 0.45)).round().clamp(-1.5, 1.5);
+                        let idx = (col + 1.5).round() as usize;
+                        let height = if playing {
+                            [0.35, 0.78, 0.52, 0.65][idx]
+                        } else {
+                            [0.22, 0.22, 0.22, 0.22][idx]
+                        } * r;
+                        let dx = px - col * r * 0.45;
+                        let width = (0.14 * r).max(1.05);
+                        width + 0.5 - length(dx, (py.abs() - height).max(0.))
+                    };
+                    over(&mut d, if playing { accent } else { ink }, bars(x, y));
+                }
                 Symbol::Timer(timer) => {
                     let dist = length(x, y);
                     let width = (0.17 * r).max(1.75);
@@ -1458,6 +1591,54 @@ impl Raster<'_> {
                         };
                     over(&mut d, [0., 0., 0.], mark(x, y - 0.55 * dip) * 0.32);
                     over(&mut d, ink, mark(x, y));
+                }
+            }
+            store(d)
+        });
+    }
+
+    /// Rounded glass slider track with glowing progress fill and optional thumb.
+    pub fn slider(&mut self, rect: RECT, fill: u16, use_accent: bool, thumb: bool) {
+        let w = (rect.right - rect.left) as f32;
+        let h = (rect.bottom - rect.top) as f32;
+        if w <= 0. || h <= 0. || self.width == 0 || self.blend <= 0. {
+            return;
+        }
+        let accent = channels(self.skin.accent);
+        let fg = channels(self.skin.foreground);
+        let bg = channels(self.skin.background);
+        let fill_color = if use_accent {
+            accent
+        } else {
+            mix(fg, bg, 0.45)
+        };
+        let track_color = mix(bg, [0., 0., 0.], 0.28);
+        let radius = h * 0.5;
+        let frac = f32::from(fill.min(1000)) / 1000.;
+        let fill_x = w * frac;
+        let thumb_cx = fill_x.clamp(radius, (w - radius).max(radius));
+        let thumb_cy = h * 0.5;
+        let thumb_r = radius * 0.92;
+        let dip = self.dip;
+        self.shade_rounded(rect, radius, |x, y, depth, base| {
+            let track_cov = (depth + 0.5).clamp(0., 1.);
+            if track_cov == 0. {
+                return base;
+            }
+            let mut d = load(base);
+            over(&mut d, track_color, track_cov * 0.72);
+            let prog = (fill_x - x + 0.5).clamp(0., 1.);
+            if prog > 0. {
+                over(&mut d, fill_color, track_cov * prog);
+            }
+            let rim = (1. - smoothstep(0., 1.1 * dip, depth)) * 0.14;
+            over(&mut d, fg, track_cov * rim);
+            if thumb {
+                let tdist = length(x - thumb_cx, y - thumb_cy);
+                let tcov = (thumb_r + 0.5 - tdist).clamp(0., 1.);
+                if tcov > 0. {
+                    over(&mut d, [0., 0., 0.], tcov * 0.25);
+                    over(&mut d, fg, tcov);
                 }
             }
             store(d)

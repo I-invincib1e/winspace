@@ -540,3 +540,149 @@ fn replay_hidden_expiry_is_deterministic() {
         );
     }
 }
+
+#[test]
+fn transient_hud_events_morph_and_expire_without_disturbing_media_or_focus() {
+    let mut clock = FakeClock::default();
+    let mut island = Island::default();
+    let song = track("Pulse");
+    island.dispatch(&clock, MediaChanged(Some(song.clone())));
+    island.dispatch(&clock, Timer(Start));
+
+    // Initial sync with notify=false stays on MusicAndFocus.
+    island.dispatch(
+        &clock,
+        Event::AudioChanged {
+            status: AudioStatus {
+                available: true,
+                volume: 55,
+                muted: false,
+                devices: Vec::new(),
+            },
+            notify: false,
+        },
+    );
+    assert_eq!(island.view(), View::MusicAndFocus(&song, running(1500)));
+
+    // User volume change morphs to Hud for 1600 ms while keeping the 1 Hz timer deadline earliest.
+    island.dispatch(
+        &clock,
+        Event::AudioChanged {
+            status: AudioStatus {
+                available: true,
+                volume: 72,
+                muted: false,
+                devices: Vec::new(),
+            },
+            notify: true,
+        },
+    );
+    assert_eq!(
+        island.view(),
+        View::Hud(HudKind::Volume {
+            percent: 72,
+            muted: false
+        })
+    );
+    assert_eq!(island.next_deadline(), Some(sec(1)));
+
+    // After 1600 ms the transient HUD clears back to MusicAndFocus.
+    clock.advance(ms(1600));
+    island.dispatch(&clock, Tick);
+    assert_eq!(island.view(), View::MusicAndFocus(&song, running(1499)));
+
+    // Brightness notification works too and does not appear if expanded.
+    island.dispatch(
+        &clock,
+        Event::BrightnessChanged {
+            percent: Some(85),
+            notify: true,
+        },
+    );
+    assert_eq!(
+        island.view(),
+        View::Hud(HudKind::Brightness { percent: 85 })
+    );
+    island.dispatch(&clock, pointer(BodyClick));
+    assert!(matches!(island.view(), View::Expanded { .. }));
+    assert_eq!(island.next_deadline(), Some(sec(2)));
+}
+
+#[test]
+fn file_shelf_scratchpad_privacy_and_lock_wipe_enforced() {
+    let mut clock = FakeClock::default();
+    let mut island = Island::default();
+    island.dispatch(
+        &clock,
+        Event::PrivacyChanged(PrivacyStatus {
+            camera: true,
+            mic: true,
+        }),
+    );
+    assert!(island.details().privacy.camera && island.details().privacy.mic);
+
+    // Dragging files shows ShelfDrop HUD; dropping stages deduplicated items and pins Shelf card.
+    island.dispatch(&clock, Event::ShelfDrag(true));
+    assert_eq!(island.view(), View::Hud(HudKind::ShelfDrop { count: 0 }));
+    island.dispatch(
+        &clock,
+        Event::ShelfDrop(vec![
+            ShelfItem {
+                name: "notes.txt".into(),
+                path: r"C:\Work\notes.txt".into(),
+                size_bytes: 120,
+                is_dir: false,
+            },
+            ShelfItem {
+                name: "notes.txt".into(),
+                path: r"c:\work\notes.txt".into(),
+                size_bytes: 120,
+                is_dir: false,
+            },
+        ]),
+    );
+    assert_eq!(island.details().shelf.len(), 1);
+    assert_eq!(island.details().card, Card::Shelf);
+    assert!(island.pinned());
+
+    // Scratchpad edits only when focused on Note card.
+    island.dispatch(&clock, Event::NoteEdit(NoteEdit::Insert('a')));
+    assert!(island.details().note.is_empty());
+    island.dispatch(&clock, Event::SelectCard(Card::Note));
+    island.dispatch(&clock, Event::NoteFocus(true));
+    island.dispatch(&clock, Event::NoteEdit(NoteEdit::Insert('h')));
+    island.dispatch(&clock, Event::NoteEdit(NoteEdit::Insert('i')));
+    assert_eq!(island.details().note, "hi");
+
+    // Locking the session clears the staged files and stops note editing & privacy dots.
+    clock.advance(ms(10));
+    island.dispatch(&clock, Locked(true));
+    assert_eq!(island.view(), View::Hidden);
+    assert!(island.details().shelf.is_empty());
+    assert!(!island.details().note_editing);
+    assert_eq!(island.details().privacy, PrivacyStatus::default());
+}
+
+#[test]
+fn timeline_clears_with_media_and_hide_for_ten_minutes_suppresses() {
+    let mut clock = FakeClock::default();
+    let mut island = Island::default();
+    let song = track("Orbit");
+    island.dispatch(&clock, MediaChanged(Some(song)));
+    island.dispatch(
+        &clock,
+        Event::TimelineChanged(Some(MediaTimeline {
+            position_ms: 42_000,
+            duration_ms: 180_000,
+            seekable: true,
+        })),
+    );
+    assert_eq!(island.details().timeline.unwrap().position_ms, 42_000);
+    island.dispatch(&clock, MediaChanged(None));
+    assert_eq!(island.details().timeline, None);
+    island.dispatch(&clock, HideForTenMinutes);
+    assert_eq!(island.view(), View::Hidden);
+    clock.advance(Duration::from_secs(600));
+    island.dispatch(&clock, Tick);
+    assert_eq!(island.view(), View::Idle);
+}

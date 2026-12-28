@@ -1,4 +1,4 @@
-use inv_island::{Clock, Event, Island, Pointer, View};
+use inv_island::{Card, Clock, Event, Island, Pointer, View};
 
 use super::media::{Intent, Key, Update};
 use super::panel::{Action, Artwork, Panel};
@@ -11,6 +11,17 @@ pub enum SystemChange {
     Resume,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsPage {
+    VolumeMixer,
+    Bluetooth,
+}
+
+pub enum Command {
+    Media(Intent),
+    Settings(SettingsPage),
+}
+
 pub struct Controller {
     pub appearance: super::skins::Snapshot,
     pub model: Island,
@@ -21,6 +32,8 @@ pub struct Controller {
     pub panel: Option<Panel>,
     pub focus: Option<usize>,
     keep_pin_on_blur: bool,
+    cards: bool,
+    settings_failed: bool,
 }
 
 impl Controller {
@@ -36,7 +49,20 @@ impl Controller {
             panel: None,
             focus: None,
             keep_pin_on_blur: false,
+            cards: false,
+            settings_failed: false,
         }
+    }
+
+    pub fn configure(&mut self, cards: bool, diagnostic: bool) {
+        self.cards = cards && !diagnostic;
+        if diagnostic {
+            self.model = Island::five_minute_test();
+        }
+    }
+
+    fn showing_cards(&self) -> bool {
+        self.cards && self.model.pinned() && matches!(self.model.view(), View::Expanded { .. })
     }
 
     // Session lock and suspend may overlap. Sample full screen before
@@ -84,7 +110,20 @@ impl Controller {
             .skin
             .show_artwork
             .then(|| self.artwork.clone());
-        let next = Panel::build(self.model.view(), artwork, time);
+        let view = self.model.view();
+        let next = if self.showing_cards() {
+            let card = self.model.details().card;
+            Panel::build_with(
+                view,
+                None,
+                artwork,
+                time,
+                Some((card, self.settings_failed)),
+            )
+        } else {
+            self.settings_failed = false;
+            Panel::build(view, artwork, time)
+        };
         if let Some(index) = self.focus {
             let previous = self.selected();
             self.focus = next.as_ref().and_then(|panel| {
@@ -148,7 +187,7 @@ impl Controller {
         button.enabled.then_some(button.action)
     }
 
-    pub fn activate(&mut self, clock: &impl Clock, action: Action) -> Option<Intent> {
+    pub fn activate(&mut self, clock: &impl Clock, action: Action) -> Option<Command> {
         if !self.panel.as_ref().is_some_and(|panel| {
             panel
                 .buttons
@@ -162,10 +201,42 @@ impl Controller {
                 self.model.dispatch(clock, Event::Timer(action));
                 None
             }
-            Action::Media(command) => Some(Intent {
+            Action::Media(command) => Some(Command::Media(Intent {
                 generation: self.key.generation,
                 command,
-            }),
+            })),
+            Action::Card(card @ (Card::Activity | Card::Controls)) if self.showing_cards() => {
+                self.settings_failed = false;
+                self.model.dispatch(clock, Event::SelectCard(card));
+                None
+            }
+            Action::HideTen if self.showing_cards() => {
+                self.keep_pin_on_blur = false;
+                self.focus = None;
+                self.model.dispatch(clock, Event::HideForTenMinutes);
+                None
+            }
+            Action::OpenMixer | Action::OpenBluetooth
+                if self.showing_cards() && self.model.details().card == Card::Controls =>
+            {
+                Some(Command::Settings(if action == Action::OpenMixer {
+                    SettingsPage::VolumeMixer
+                } else {
+                    SettingsPage::Bluetooth
+                }))
+            }
+            // Layout experiments without a live adapter have no authority
+            // to alter the system, touch files or access the clipboard.
+            _ => None,
+        }
+    }
+
+    pub fn settings_result(&mut self, clock: &impl Clock, accepted: bool) {
+        if self.showing_cards() && self.model.details().card == Card::Controls {
+            self.settings_failed = !accepted;
+            if accepted {
+                self.dismiss(clock);
+            }
         }
     }
 

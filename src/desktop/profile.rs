@@ -223,6 +223,7 @@ mod imp {
             View::Expanded { .. } => 5,
             View::Complete(Completion::Alert(_)) => 6,
             View::Complete(Completion::Mark(_)) => 7,
+            View::Hud(_) => 8,
         }
     }
 

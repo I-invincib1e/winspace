@@ -40,6 +40,8 @@ enum FontKind {
     Body,
     Muted,
     Status,
+    Caption,
+    NoteBody,
     Clock,
     Digits,
     Countdown,
@@ -52,6 +54,8 @@ impl FontKind {
             Font::Body => Some(Self::Body),
             Font::Muted => Some(Self::Muted),
             Font::Status => Some(Self::Status),
+            Font::Caption => Some(Self::Caption),
+            Font::NoteBody => Some(Self::NoteBody),
             Font::Clock => Some(Self::Clock),
             Font::Digits => Some(Self::Digits),
             Font::Countdown => Some(Self::Countdown),
@@ -236,9 +240,18 @@ fn text_spec(font: Font) -> Option<(i32, u32, bool)> {
         Font::Title => Some((16, FW_SEMIBOLD, true)),
         Font::Body => Some((14, FW_SEMIBOLD, false)),
         Font::Muted | Font::Status => Some((13, FW_NORMAL, false)),
+        Font::Caption => Some((11, FW_NORMAL, false)),
+        Font::NoteBody => Some((12, FW_NORMAL, false)),
         Font::Clock | Font::Digits => Some((17, FW_SEMIBOLD, true)),
         Font::Countdown => Some((20, FW_SEMIBOLD, true)),
         Font::Symbol(_) => None,
+    }
+}
+
+fn button_font(button: Button) -> Font {
+    match button.action {
+        Action::ShelfRemove(_) | Action::ShelfClear => Font::Caption,
+        _ => Font::Body,
     }
 }
 
@@ -257,8 +270,12 @@ fn text(
     let Some((size, weight, display)) = text_spec(font) else {
         return;
     };
-    let mut flags = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX;
-    if center {
+    let mut flags = if font == Font::NoteBody {
+        DT_LEFT | DT_TOP | DT_WORDBREAK | DT_EDITCONTROL | DT_NOPREFIX
+    } else {
+        DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX
+    };
+    if center && font != Font::NoteBody {
         flags |= DT_CENTER;
     }
     let mut stack = [0u16; 128];
@@ -441,8 +458,14 @@ fn prepare_text_masks(view: Geometry, panel: &Panel, gdi_mid: &mut u32) -> io::R
             );
         }
         for b in &panel.buttons {
-            if let Action::Timer(_) = b.action {
-                plan.push(cache, view.rect(b.bounds), Font::Body, true, b.caption());
+            if b.has_caption() {
+                plan.push(
+                    cache,
+                    view.rect(b.bounds),
+                    button_font(*b),
+                    true,
+                    b.caption(),
+                );
             }
         }
     });
@@ -540,14 +563,20 @@ struct Style {
     pressed: bool,
 }
 
-fn style(button: Button, compact: bool, feedback: Feedback, skin: &Skin) -> Style {
+fn style(button: Button, panel: &Panel, feedback: Feedback, skin: &Skin) -> Style {
     use ControlKind::*;
+    let compact = panel.size.height == 36;
     let (kind, foreground, inset) = match button.action {
         Action::Media(_) if compact => (Prominent, skin.foreground, 3),
         Action::Media(Transport::Play | Transport::Pause) => (Prominent, skin.foreground, 0),
         Action::Media(_) => (Clear, skin.foreground, 1),
         Action::Timer(TimerAction::Cancel | TimerAction::Extend(_)) => (Clear, skin.foreground, 0),
         Action::Timer(_) => (Accent, skin.on_accent, 0),
+        Action::Card(card) if card == panel.active_card => (Accent, skin.on_accent, 0),
+        Action::OutputDevice(idx) if panel.active_device == Some(idx) => {
+            (Prominent, skin.foreground, 0)
+        }
+        _ => (Clear, skin.foreground, 0),
     };
     let hot = feedback.hot == Some(button.action);
     let pressed = hot && feedback.pressed == Some(button.action);
@@ -570,6 +599,9 @@ fn style(button: Button, compact: bool, feedback: Feedback, skin: &Skin) -> Styl
 }
 
 fn button(raster: &mut Raster<'_>, view: Geometry, button: Button, style: Style, focused: bool) {
+    if button.is_slider() {
+        return;
+    }
     let bounds = view.rect(button.bounds);
     let rect = inset(bounds, view.px(style.inset));
     raster.control(rect, style.kind, style.hot, style.pressed, focused);
@@ -596,15 +628,17 @@ fn button(raster: &mut Raster<'_>, view: Geometry, button: Button, style: Style,
 
 fn shapes(raster: &mut Raster<'_>, view: Geometry, panel: &Panel, feedback: Feedback) {
     if let Some(artwork) = &panel.artwork {
-        let rect = if panel.divider {
-            Bounds(16, 14, 52, 52)
-        } else {
-            Bounds(7, 6, 24, 24)
-        };
+        let rect = panel.artwork_bounds.unwrap_or({
+            if panel.divider {
+                Bounds(16, 14, 52, 52)
+            } else {
+                Bounds(7, 6, 24, 24)
+            }
+        });
         raster.artwork(view.rect(rect), artwork);
     }
     if panel.divider {
-        raster.divider(view.rect(Bounds(20, 77, 332, 1)));
+        raster.divider(view.rect(Bounds(20, panel.divider_y, 332, 1)));
     }
     for label in &panel.labels {
         if let Font::Symbol(symbol) = label.font {
@@ -612,8 +646,11 @@ fn shapes(raster: &mut Raster<'_>, view: Geometry, panel: &Panel, feedback: Feed
         }
     }
     for (i, b) in panel.buttons.iter().enumerate() {
-        let style = style(*b, panel.size.height == 36, feedback, raster.skin);
+        let style = style(*b, panel, feedback, raster.skin);
         button(raster, view, *b, style, feedback.focus == Some(i));
+    }
+    for s in &panel.sliders {
+        raster.slider(view.rect(s.bounds), s.fill, s.accent, s.thumb);
     }
 }
 
@@ -635,14 +672,14 @@ fn draw_text_mask_legacy(dc: HDC, view: Geometry, panel: &Panel) {
         );
     }
     for b in &panel.buttons {
-        if let Action::Timer(_) = b.action {
+        if b.has_caption() {
             text(
                 dc,
                 &mut fonts,
                 view,
                 view.rect(b.bounds),
                 b.caption(),
-                Font::Body,
+                button_font(*b),
                 true,
             );
         }
@@ -653,6 +690,8 @@ fn label_ink(font: Font, skin: &Skin) -> (Color, f32) {
     match font {
         Font::Muted => (skin.muted, 0.34),
         Font::Status => (skin.foreground, 0.34),
+        Font::Caption => (skin.foreground.mix(skin.muted, 25), 0.30),
+        Font::NoteBody => (skin.foreground, 0.30),
         Font::Digits => (skin.highlight, 0.44),
         Font::Symbol(_) => (skin.foreground, 0.),
         Font::Title | Font::Body | Font::Clock | Font::Countdown => (skin.foreground, 0.42),
@@ -857,8 +896,8 @@ fn render_layers_uncached(
                     );
                 }
                 for b in &layer.buttons {
-                    if let Action::Timer(_) = b.action {
-                        let style = style(*b, false, layer_feedback, skin);
+                    if b.has_caption() {
+                        let style = style(*b, layer, layer_feedback, skin);
                         let shadow = if style.kind == ControlKind::Accent {
                             0.
                         } else {
@@ -1054,9 +1093,9 @@ fn render_profiled(
                     mask_idx += 1;
                 }
                 for b in &layer.buttons {
-                    if let Action::Timer(_) = b.action {
+                    if b.has_caption() {
                         if let Some(m) = masks.get(mask_idx) {
-                            let style = style(*b, false, layer_feedback, skin);
+                            let style = style(*b, layer, layer_feedback, skin);
                             let shadow = if style.kind == ControlKind::Accent {
                                 0.
                             } else {

@@ -172,7 +172,7 @@ def type_code(s, chunk):
         s.gui.SendMessage(s.ed, s.k.WM_CHAR, ord(ch), 1)
 
 
-def access(exe, cycles, skin="Monochrome"):
+def access(exe, cycles, skin="Monochrome", *, cards=False):
     print("sha256", hashlib.sha256(exe.read_bytes()).hexdigest())
     result = sp.run(
         [
@@ -187,6 +187,7 @@ def access(exe, cycles, skin="Monochrome"):
             cycles,
             "-Skin",
             skin,
+            *(["-Cards"] if cards else []),
         ],
         stdout=sp.PIPE,
         stderr=sp.STDOUT,
@@ -419,8 +420,8 @@ if __name__ == "__main__":
             try:
                 print("private desktop verified", private())
                 sp.run([sys.executable, "-B", __file__, "--verify"], check=True)
-                if mode == "access":
-                    access(Path(exe).resolve(strict=True), *sys.argv[5:])
+                if mode in ("access", "cards"):
+                    access(Path(exe).resolve(strict=True), *sys.argv[5:], cards=mode == "cards")
                 elif mode == "editor":
                     s = session()
                     events = editor(s)

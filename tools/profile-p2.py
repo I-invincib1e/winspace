@@ -270,11 +270,13 @@ PROFILE_COLS = []
 
 
 class IslandRunner:
-    def __init__(self, exe: Path, profile=True, stdin_mode=True):
+    def __init__(self, exe: Path, profile=True, stdin_mode=True, *, cards=False):
         self.exe = exe
         self.profile = profile
         self.tempdir = tempfile.TemporaryDirectory(prefix="inv-p2-")
         args = [str(exe), "--test-desktop", "--trace-frames"]
+        if cards:
+            args.append("--cards")
         if profile:
             args.append("--profile")
         if stdin_mode:
@@ -472,6 +474,7 @@ def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w
     mem_samples.append(runner.mon.sample())
     return dict(
         cycles=cycles,
+        expanded_heights_dip=sorted({trace[-1][2] for trace in traces[::2]}),
         dpi_values=sorted({p["dpi"] for p in profs}),
         cover_frames=sum(p["cover"] for p in profs),
         elapsed_s=round(elapsed, 3),
@@ -504,12 +507,13 @@ def measure_cover(runner, dpi, cycles):
     return trial
 
 
-def compare_renderers(before, after, environment):
+def compare_renderers(before, after, environment, *, compare_cards=False):
     """Repeat the same synthetic scene in both orders with fresh processes."""
     runs = []
     for label, exe in [("A", before), ("B", after), ("B", after), ("A", before)]:
         print(f"Render comparison {len(runs) + 1}/4 ({label})...", flush=True)
-        r = IslandRunner(exe)
+        cards = compare_cards and label == "B"
+        r = IslandRunner(exe, cards=cards)
         try:
             sleep(0.4)
             r.send("track 1 1 1 1")
@@ -522,7 +526,11 @@ def compare_renderers(before, after, environment):
             r.wait_layout(f"dpi {native}", 264)
             r.wait_layout("skin monochrome", 264)
             trials["monochrome"] = run_open_close(r, 30, 264, 372, use_stdin=True)
-            runs.append(dict(build=label, trials=trials))
+            if compare_cards:
+                expected = 188 if cards else 144
+                if any(t["expanded_heights_dip"] != [expected] for t in trials.values()):
+                    raise RuntimeError(f"Expected {expected} DIP pinned height for {label}")
+            runs.append(dict(build=label, cards=cards, trials=trials))
         finally:
             r.close()
     return runs
@@ -767,6 +775,10 @@ def main():
         "--compare-exe", type=Path,
         help="Compare two profile builds in A, B, B, A order (render workloads only)",
     )
+    mode.add_argument(
+        "--compare-cards", action="store_true",
+        help="Compare the same build with standard (A) and --cards (B) pinned panels",
+    )
     parser.add_argument("--idle-seconds", type=int, default=300)
     parser.add_argument("--warmup-seconds", type=int, default=60)
     parser.add_argument("--summarize", action="store_true")
@@ -788,10 +800,12 @@ def main():
         profile_exe=str(profile_exe),
         profile_sha256=hashlib.sha256(profile_exe.read_bytes()).hexdigest(),
     )
-    if args.compare_exe:
-        other = args.compare_exe.resolve(strict=True)
+    if args.compare_exe or args.compare_cards:
+        other = profile_exe if args.compare_cards else args.compare_exe.resolve(strict=True)
         report["compare_sha256"] = hashlib.sha256(other.read_bytes()).hexdigest()
-        report["runs"] = compare_renderers(profile_exe, other, report["environment"])
+        report["runs"] = compare_renderers(
+            profile_exe, other, report["environment"], compare_cards=args.compare_cards
+        )
         save_report(report, args.output)
         return
 
