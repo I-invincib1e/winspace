@@ -283,6 +283,15 @@ impl Island {
         self.interaction == Interaction::Pinned
     }
 
+    /// Preserve the playing track underneath an active, visible completion.
+    pub fn completion_media(&self) -> Option<&Media> {
+        if matches!(self.view(), View::Complete(_)) {
+            self.media.as_ref()
+        } else {
+            None
+        }
+    }
+
     /// Current snapshot of cards, system telemetry, shelf, and scratchpad state.
     pub fn details(&self) -> Details<'_> {
         Details {

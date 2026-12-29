@@ -3,6 +3,7 @@ mod clipboard;
 mod controller;
 mod geometry;
 mod input;
+mod liquid;
 mod media;
 mod paint;
 mod panel;
@@ -197,11 +198,21 @@ impl Window {
 // nested messages (painting, changing focus, displaying menus or resizing).
 thread_local! {
     static WINDOW: RefCell<Window> = RefCell::new(Window::new());
+    static LIQUID: RefCell<Option<liquid::bridge::LiquidHost>> = const { RefCell::new(None) };
+    static LIQUID_ACTIVE: Cell<bool> = const { Cell::new(false) };
+    // A non-input desktop cannot supply GetCursorPos. Retain the last local
+    // test message in screen coordinates for the deadline recheck after resize.
+    #[cfg(feature = "profile")]
+    static TEST_CURSOR: Cell<Option<POINT>> = const { Cell::new(None) };
     static TREE: accessibility::Tree = accessibility::Tree::default();
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
     static MOTION_START: Instant = Instant::now();
     static TRACE: Cell<Option<Instant>> = const { Cell::new(None) };
     static ACQUIRING_FOCUS: Cell<bool> = const { Cell::new(false) };
+}
+
+fn liquid_enabled() -> bool {
+    LIQUID_ACTIVE.get()
 }
 
 fn private_harness() -> bool {
@@ -287,9 +298,16 @@ fn reduced_motion() -> bool {
 }
 
 fn message_loop(hwnd: HWND) -> io::Result<()> {
-    let cards = std::env::args_os().any(|arg| arg == "--cards");
+    let liquid = std::env::args_os().any(|arg| arg == "--liquid");
+    let cards = std::env::args_os().any(|arg| arg == "--cards") || liquid;
     let diagnostic = std::env::args_os().any(|arg| arg == "--test-focus-5m");
     WINDOW.with_borrow_mut(|w| w.ui.configure(cards, diagnostic));
+    if liquid {
+        LIQUID_ACTIVE.set(true);
+        LIQUID.with_borrow_mut(|slot| {
+            *slot = Some(liquid::bridge::LiquidHost::new(geometry::primary_dpi()));
+        });
+    }
     if cards && !diagnostic {
         let registration = shelf::Registration::start(hwnd)?;
         WINDOW.with_borrow_mut(|w| w.drop_target = Some(registration));
@@ -338,7 +356,14 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
         let mut period = frame_period(display_refresh_hz());
         let mut msg = MSG::default();
         loop {
-            let moving = WINDOW.with_borrow(|w| w.ui.panel.is_some() && w.geometry.animating());
+            let moving = if liquid_enabled() {
+                LIQUID.with_borrow(|l| {
+                    l.as_ref()
+                        .is_some_and(|host| host.is_visible() && host.is_animating())
+                })
+            } else {
+                WINDOW.with_borrow(|w| w.ui.panel.is_some() && w.geometry.animating())
+            };
             if !moving {
                 if armed {
                     if let Some(handle) = &timer {
@@ -491,44 +516,80 @@ fn update(hwnd: HWND, change: impl FnOnce(&mut Controller)) {
             let beat = now + Duration::from_millis(64);
             deadline = Some(deadline.map_or(beat, |at| at.min(beat)));
         }
-        let changed = old != ui.panel || old_focus != ui.focus || old_skin != ui.appearance.skin;
+        let mut changed =
+            old != ui.panel || old_focus != ui.focus || old_skin != ui.appearance.skin;
         let motion = motion_now();
-        match (&old, &ui.panel) {
-            (_, None) => {
+        if liquid_enabled() {
+            if ui.panel.is_some() {
+                let dpi = window.geometry.dpi();
+                let now_ms = motion.as_secs_f64() * 1000.0;
+                let reduced = window.reduced;
+                let focus_cleared = old_focus.is_some() && ui.focus.is_none();
+                let prev_dpi = LIQUID.with_borrow(|l| l.as_ref().map_or(dpi, |h| h.dpi));
+                let scene_changed = LIQUID.with_borrow_mut(|l| {
+                    let Some(host) = l.as_mut() else {
+                        return false;
+                    };
+                    if focus_cleared {
+                        host.set_focused(None);
+                    }
+                    let prev_scene = host.scene.clone();
+                    host.sync_from_controller(ui, &time, reduced, now_ms, dpi);
+                    prev_scene != host.scene || prev_dpi != dpi
+                });
+                if scene_changed || (pulse && !duration.is_zero()) {
+                    changed = true;
+                }
+            } else {
                 window.inside = false;
                 window.hot = None;
                 window.pressed = None;
                 window.previous = None;
-                let dpi = window.geometry.dpi();
-                window.geometry = Geometry::new(dpi, window.geometry.size);
                 ui.focus = None;
+                LIQUID.with_borrow_mut(|l| {
+                    if let Some(host) = l.as_mut() {
+                        host.clear();
+                    }
+                });
             }
-            (_, Some(panel)) if old.is_none() || (switched && !pulse) => {
-                window.geometry = Geometry::new(geometry::primary_dpi(), panel.size);
+        } else {
+            match (&old, &ui.panel) {
+                (_, None) => {
+                    window.inside = false;
+                    window.hot = None;
+                    window.pressed = None;
+                    window.previous = None;
+                    let dpi = window.geometry.dpi();
+                    window.geometry = Geometry::new(dpi, window.geometry.size);
+                    ui.focus = None;
+                }
+                (_, Some(panel)) if old.is_none() || (switched && !pulse) => {
+                    window.geometry = Geometry::new(geometry::primary_dpi(), panel.size);
+                    window.previous = None;
+                }
+                (Some(before), Some(after)) if before.size != after.size => {
+                    window.hot = None;
+                    window.pressed = None;
+                    let prior = window.previous.clone();
+                    window.geometry.animate_to(after.size, motion, duration);
+                    window.previous = if switched || !window.geometry.animating() {
+                        None
+                    } else if window.geometry.outgoing_size() == before.size {
+                        Some(before.clone())
+                    } else {
+                        prior.or_else(|| Some(before.clone()))
+                    };
+                }
+                _ => {}
+            }
+            if duration.is_zero()
+                && let Some(panel) = &ui.panel
+            {
+                window
+                    .geometry
+                    .animate_to(panel.size, motion, Duration::ZERO);
                 window.previous = None;
             }
-            (Some(before), Some(after)) if before.size != after.size => {
-                window.hot = None;
-                window.pressed = None;
-                let prior = window.previous.clone();
-                window.geometry.animate_to(after.size, motion, duration);
-                window.previous = if switched || !window.geometry.animating() {
-                    None
-                } else if window.geometry.outgoing_size() == before.size {
-                    Some(before.clone())
-                } else {
-                    prior.or_else(|| Some(before.clone()))
-                };
-            }
-            _ => {}
-        }
-        if duration.is_zero()
-            && let Some(panel) = &ui.panel
-        {
-            window
-                .geometry
-                .animate_to(panel.size, motion, Duration::ZERO);
-            window.previous = None;
         }
         let pin_change = (pinned != ui.model.pinned()).then_some(ui.model.pinned());
         (
@@ -574,6 +635,80 @@ fn present_with(
     reason: profile::Reason,
     external_probe: Option<profile::Probe>,
 ) -> io::Result<()> {
+    if liquid_enabled() {
+        let mut probe = external_probe.or_else(|| profile::begin_present(reason));
+        let t_borrow = probe.is_some().then(Instant::now);
+        let (skin, tag, generation, focus_active, visible) = WINDOW.with_borrow(|window| {
+            (
+                window.ui.appearance.skin.clone(),
+                profile::view_tag(window.ui.model.view()),
+                window.ui.key.generation,
+                window.ui.focus.is_some(),
+                window.ui.panel.is_some(),
+            )
+        });
+        if let (Some(p), Some(t0)) = (probe.as_mut(), t_borrow) {
+            p.geo_us += t0.elapsed().as_micros() as u64;
+            p.view_tag = tag;
+        }
+        if !visible {
+            if let Some(p) = probe {
+                profile::finish(p);
+            }
+            return Ok(());
+        }
+        LIQUID.with_borrow(|l| {
+            if let Some(host) = l.as_ref() {
+                host.draw(hwnd, &skin, probe.as_mut())
+            } else {
+                Ok(())
+            }
+        })?;
+        if let Some(start) = TRACE.get() {
+            let (w, h, anim) = LIQUID.with_borrow(|l| {
+                l.as_ref().map_or((0, 0, false), |host| {
+                    let (cw, ch) = host.canvas.map_or((0, 0), |c| (c.width_px, c.height_px));
+                    (cw, ch, host.is_animating())
+                })
+            });
+            let _ = writeln!(
+                io::stderr(),
+                "frame,{},{w},{h},{}",
+                start.elapsed().as_micros(),
+                u8::from(anim)
+            );
+        }
+        let t_uia = probe.is_some().then(Instant::now);
+        let a_uia = probe.is_some().then(profile::AllocSnap::now);
+        let (uia_buttons, uia_name, uia_focus) = LIQUID.with_borrow(|l| {
+            if let Some(host) = l.as_ref() {
+                let buttons = host.uia_buttons();
+                let name = host.uia_name();
+                let focus = focus_active
+                    .then(|| host.uia_focus_index(&buttons))
+                    .flatten();
+                (buttons, name, focus)
+            } else {
+                (Vec::new(), String::new(), None)
+            }
+        });
+        TREE.with(|tree| tree.publish_liquid(hwnd, &uia_buttons, uia_focus, uia_name, generation));
+        if let (Some(p), Some(t0), Some(a0)) = (probe.as_mut(), t_uia, a_uia) {
+            p.uia_us = t0.elapsed().as_micros() as u64;
+            let a1 = profile::AllocSnap::now();
+            #[cfg(feature = "profile")]
+            {
+                let d = a1.delta(a0);
+                p.uia_alloc = d.allocs + d.reallocs;
+            }
+            #[cfg(not(feature = "profile"))]
+            let _ = (a0, a1);
+        }
+        if let Some(p) = probe {
+            profile::finish(p);
+        }
+        return Ok(());
+    }
     let mut probe = external_probe.or_else(|| profile::begin_present(reason));
     let t_borrow = probe.is_some().then(Instant::now);
     let (geometry, panel, outgoing, feedback, skin, tag) = WINDOW.with_borrow(|window| {
@@ -663,6 +798,25 @@ fn dispatch(hwnd: HWND, event: Event) {
 }
 
 fn frame(hwnd: HWND) {
+    if liquid_enabled() {
+        let start = profile::begin(profile::Reason::Frame);
+        let t_adv = start.as_ref().map(|_| Instant::now());
+        let (skin, reduced, dpi) =
+            WINDOW.with_borrow(|w| (w.ui.appearance.skin.clone(), w.reduced, w.geometry.dpi()));
+        let now_ms = motion_now().as_secs_f64() * 1000.0;
+        let visible = LIQUID.with_borrow_mut(|l| {
+            l.as_mut()
+                .is_some_and(|host| host.step_frame(&skin, reduced, now_ms, dpi))
+        });
+        let advance_us = t_adv.map_or(0, |t0| t0.elapsed().as_micros() as u64);
+        let probe = profile::begin_frame(advance_us, start);
+        if visible {
+            redraw_with(hwnd, profile::Reason::Frame, probe);
+        } else {
+            profile::clear_pending();
+        }
+        return;
+    }
     let start = profile::begin(profile::Reason::Frame);
     let t_adv = start.as_ref().map(|_| Instant::now());
     WINDOW.with_borrow_mut(|window| {
@@ -677,6 +831,55 @@ fn frame(hwnd: HWND) {
 }
 
 fn sample_pointer(hwnd: HWND, leave_message: bool) -> Option<Pointer> {
+    if liquid_enabled() {
+        #[cfg(feature = "profile")]
+        let (mut point, simulated) = TEST_CURSOR
+            .get()
+            .map_or((POINT::default(), false), |p| (p, true));
+        #[cfg(not(feature = "profile"))]
+        let (mut point, simulated) = (POINT::default(), false);
+        let on_hwnd = unsafe {
+            (simulated || GetCursorPos(&mut point) != 0) && WindowFromPoint(point) == hwnd
+        };
+        let was_in_canvas =
+            LIQUID.with_borrow(|l| l.as_ref().is_some_and(|host| host.pointer.inside_canvas));
+        if !simulated && on_hwnd && (!was_in_canvas || leave_message) {
+            let mut track = TRACKMOUSEEVENT {
+                cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE,
+                hwndTrack: hwnd,
+                dwHoverTime: 0,
+            };
+            if unsafe { TrackMouseEvent(&mut track) } == 0 {
+                return None;
+            }
+        }
+        let inside = if on_hwnd {
+            let mut client = point;
+            if unsafe { ScreenToClient(hwnd, &mut client) } != 0 {
+                LIQUID.with_borrow(|l| {
+                    l.as_ref()
+                        .is_some_and(|host| host.point_on_surface(client.x, client.y))
+                })
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if WINDOW.with_borrow(|w| w.inside == inside) {
+            return None;
+        }
+        WINDOW.with_borrow_mut(|window| {
+            window.inside = inside;
+            window.pressed = None;
+        });
+        return Some(if inside {
+            Pointer::Enter
+        } else {
+            Pointer::Leave
+        });
+    }
     let mut point = POINT::default();
     let inside = unsafe { GetCursorPos(&mut point) != 0 && WindowFromPoint(point) == hwnd };
     let changed = WINDOW.with_borrow(|w| w.inside != inside);
@@ -717,7 +920,13 @@ fn dismiss(hwnd: HWND, restore: bool) {
 
 fn activate(hwnd: HWND, action: panel::Action) {
     let mut command = None;
-    update(hwnd, |ui| command = ui.activate(&Uptime, action));
+    update(hwnd, |ui| {
+        command = if liquid_enabled() {
+            ui.activate_liquid(&Uptime, action)
+        } else {
+            ui.activate(&Uptime, action)
+        };
+    });
     match command {
         Some(Command::Media(intent)) => WINDOW.with_borrow(|w| {
             if let Some(adapter) = &w.adapter {
@@ -798,6 +1007,52 @@ fn open_settings(hwnd: HWND, page: SettingsPage) -> bool {
 }
 
 fn pointer_feedback(hwnd: HWND, point: Option<POINT>) {
+    if liquid_enabled() {
+        let (skin, dpi, reduced, clock_text) = WINDOW.with_borrow(|w| {
+            let mut time = String::new();
+            if w.ui.idle() {
+                let mut local = SYSTEMTIME::default();
+                unsafe { GetLocalTime(&mut local) };
+                time = format!("{:02}:{:02}", local.wHour, local.wMinute);
+            }
+            (
+                w.ui.appearance.skin.clone(),
+                w.geometry.dpi(),
+                w.reduced,
+                time,
+            )
+        });
+        let prev_zone = LIQUID.with_borrow(|l| {
+            l.as_ref()
+                .map_or(liquid::types::HoverZone::None, |h| h.pointer.hover_zone)
+        });
+        let (px, py, inside) = match point {
+            Some(p) => (p.x, p.y, true),
+            None => (0, 0, false),
+        };
+        let needs_redraw = LIQUID.with_borrow_mut(|l| {
+            l.as_mut()
+                .is_some_and(|host| host.update_pointer(px, py, inside, &skin))
+        });
+        let new_zone = LIQUID.with_borrow(|l| {
+            l.as_ref()
+                .map_or(liquid::types::HoverZone::None, |h| h.pointer.hover_zone)
+        });
+        if new_zone != prev_zone {
+            let now_ms = motion_now().as_secs_f64() * 1000.0;
+            WINDOW.with_borrow(|w| {
+                LIQUID.with_borrow_mut(|l| {
+                    if let Some(host) = l.as_mut() {
+                        host.sync_from_controller(&w.ui, &clock_text, reduced, now_ms, dpi);
+                    }
+                });
+            });
+        }
+        if needs_redraw {
+            redraw(hwnd);
+        }
+        return;
+    }
     let changed = WINDOW.with_borrow_mut(|window| {
         let action = match point.filter(|_| window.inside).map(|p| window.hit(p)) {
             Some(Hit::Control(action)) => Some(action),
@@ -811,6 +1066,65 @@ fn pointer_feedback(hwnd: HWND, point: Option<POINT>) {
 }
 
 fn click(hwnd: HWND, point: POINT, down: bool) {
+    if liquid_enabled() {
+        let (skin, reduced, dpi, pinned) = WINDOW.with_borrow(|w| {
+            (
+                w.ui.appearance.skin.clone(),
+                w.reduced,
+                w.geometry.dpi(),
+                w.ui.model.pinned(),
+            )
+        });
+        let now_ms = motion_now().as_secs_f64() * 1000.0;
+        if down {
+            let hit = LIQUID.with_borrow_mut(|l| {
+                l.as_mut().and_then(|host| {
+                    let res = host.press(point.x, point.y);
+                    host.sync_pointer(&skin, reduced, now_ms);
+                    res
+                })
+            });
+            if hit.is_some() {
+                redraw(hwnd);
+            }
+        } else {
+            let release = LIQUID.with_borrow_mut(|l| {
+                l.as_mut()
+                    .map_or(liquid::bridge::LiquidRelease::None, |host| {
+                        let res = host.release(point.x, point.y);
+                        host.sync_pointer(&skin, reduced, now_ms);
+                        res
+                    })
+            });
+            redraw(hwnd);
+            use liquid::bridge::LiquidRelease::*;
+            match release {
+                None => {}
+                Body(_) if keyboard_mode() => dismiss(hwnd, true),
+                Body(_) => dispatch(hwnd, Event::Pointer(Pointer::BodyClick)),
+                Action(action) => activate(hwnd, action),
+                ToggleContextMenu => {
+                    WINDOW.with_borrow(|w| {
+                        LIQUID.with_borrow_mut(|l| {
+                            if let Some(host) = l.as_mut() {
+                                host.sync_from_controller(&w.ui, "", reduced, now_ms, dpi);
+                            }
+                        });
+                    });
+                    redraw(hwnd);
+                }
+                CycleCard(card) => {
+                    let action = if pinned {
+                        panel::Action::Card(card)
+                    } else {
+                        panel::Action::Jump(card)
+                    };
+                    activate(hwnd, action);
+                }
+            }
+        }
+        return;
+    }
     let (click, repaint) = WINDOW.with_borrow_mut(|window| window.pointer(point, down));
     if repaint {
         redraw(hwnd);
@@ -882,14 +1196,92 @@ fn keyboard(hwnd: HWND, key: u16, repeated: bool) {
     match key {
         VK_TAB => {
             let backwards = unsafe { GetKeyState(VK_SHIFT as i32) } < 0;
-            update(hwnd, |ui| ui.tab(backwards));
+            if liquid_enabled() {
+                let (skin, reduced) =
+                    WINDOW.with_borrow(|w| (w.ui.appearance.skin.clone(), w.reduced));
+                let now_ms = motion_now().as_secs_f64() * 1000.0;
+                let focused_action = LIQUID.with_borrow_mut(|l| {
+                    let host = l.as_mut()?;
+                    let next = host.tab_elements(host.pointer.focused, backwards);
+                    host.set_focused(next);
+                    host.sync_pointer(&skin, reduced, now_ms);
+                    host.focused_action()
+                });
+                if let Some(act) = focused_action {
+                    WINDOW.with_borrow_mut(|w| {
+                        if let Some(panel) = &w.ui.panel
+                            && let Some(idx) = panel
+                                .buttons
+                                .iter()
+                                .position(|b| b.enabled && b.action == act)
+                        {
+                            w.ui.focus = Some(idx);
+                        }
+                    });
+                }
+                redraw(hwnd);
+            } else {
+                update(hwnd, |ui| ui.tab(backwards));
+            }
         }
         VK_RETURN | VK_SPACE if !repeated => {
-            if let Some(action) = WINDOW.with_borrow(|w| w.ui.selected()) {
+            if liquid_enabled() {
+                let (reduced, dpi, pinned) =
+                    WINDOW.with_borrow(|w| (w.reduced, w.geometry.dpi(), w.ui.model.pinned()));
+                let now_ms = motion_now().as_secs_f64() * 1000.0;
+                let release =
+                    LIQUID.with_borrow_mut(|l| l.as_mut().and_then(|host| host.activate_focused()));
+                match release {
+                    Some(liquid::bridge::LiquidRelease::ToggleContextMenu) => {
+                        WINDOW.with_borrow(|w| {
+                            LIQUID.with_borrow_mut(|l| {
+                                if let Some(host) = l.as_mut() {
+                                    host.sync_from_controller(&w.ui, "", reduced, now_ms, dpi);
+                                }
+                            });
+                        });
+                        redraw(hwnd);
+                    }
+                    Some(liquid::bridge::LiquidRelease::CycleCard(card)) => {
+                        let action = if pinned {
+                            panel::Action::Card(card)
+                        } else {
+                            panel::Action::Jump(card)
+                        };
+                        activate(hwnd, action);
+                    }
+                    Some(liquid::bridge::LiquidRelease::Action(action)) => {
+                        activate(hwnd, action);
+                    }
+                    _ => {
+                        if let Some(action) = WINDOW.with_borrow(|w| w.ui.selected()) {
+                            activate(hwnd, action);
+                        }
+                    }
+                }
+            } else if let Some(action) = WINDOW.with_borrow(|w| w.ui.selected()) {
                 activate(hwnd, action);
             }
         }
-        VK_ESCAPE => dismiss(hwnd, true),
+        VK_ESCAPE => {
+            if liquid_enabled()
+                && LIQUID
+                    .with_borrow_mut(|l| l.as_mut().is_some_and(|host| host.close_context_menu()))
+            {
+                let (dpi, reduced) = WINDOW.with_borrow(|w| (w.geometry.dpi(), w.reduced));
+                let now_ms = motion_now().as_secs_f64() * 1000.0;
+                WINDOW.with_borrow(|w| {
+                    LIQUID.with_borrow_mut(|l| {
+                        if let Some(host) = l.as_mut() {
+                            host.sync_from_controller(&w.ui, "", reduced, now_ms, dpi);
+                        }
+                    });
+                });
+                redraw(hwnd);
+            } else {
+                dismiss(hwnd, true);
+            }
+        }
         _ => {}
     }
 }
@@ -941,6 +1333,26 @@ fn enter_keyboard(hwnd: HWND, previous: HWND, action: Option<panel::Action>) {
     if !keyboard_mode() {
         input::restore(hwnd, previous);
         return;
+    }
+    if liquid_enabled() {
+        let (skin, reduced, target_action) = WINDOW.with_borrow(|w| {
+            (
+                w.ui.appearance.skin.clone(),
+                w.reduced,
+                action.or_else(|| w.ui.selected()),
+            )
+        });
+        let now_ms = motion_now().as_secs_f64() * 1000.0;
+        LIQUID.with_borrow_mut(|l| {
+            if let Some(host) = l.as_mut() {
+                let next = target_action
+                    .and_then(|a| host.element_for_action(a))
+                    .or_else(|| host.tab_elements(None, false));
+                host.set_focused(next);
+                host.sync_pointer(&skin, reduced, now_ms);
+            }
+        });
+        redraw(hwnd);
     }
     // Acquiring focus can synchronously deliver WM_KILLFOCUS for an earlier
     // focus state. Let the post-check below decide instead of clearing the
@@ -1110,6 +1522,11 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             WM_WTSSESSION_CHANGE => match wp as u32 {
                 WTS_SESSION_LOCK => {
                     paint::clear_caches();
+                    LIQUID.with_borrow_mut(|l| {
+                        if let Some(host) = l.as_mut() {
+                            host.clear();
+                        }
+                    });
                     lifecycle(hwnd, SystemChange::Lock);
                 }
                 WTS_SESSION_UNLOCK => lifecycle(hwnd, SystemChange::Unlock),
@@ -1119,6 +1536,11 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
                 match wp as u32 {
                     PBT_APMSUSPEND => {
                         paint::clear_caches();
+                        LIQUID.with_borrow_mut(|l| {
+                            if let Some(host) = l.as_mut() {
+                                host.clear();
+                            }
+                        });
                         lifecycle(hwnd, SystemChange::Suspend);
                     }
                     PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND | PBT_APMRESUMECRITICAL => {
@@ -1140,10 +1562,17 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
                 }
             }
             WM_MOUSEMOVE | WM_MOUSELEAVE => {
+                let point = (message == WM_MOUSEMOVE).then(|| input::point(lp));
+                #[cfg(feature = "profile")]
+                if liquid_enabled() && profile::stdin_mode() && private_harness() {
+                    TEST_CURSOR.set(
+                        point.and_then(|mut p| (ClientToScreen(hwnd, &mut p) != 0).then_some(p)),
+                    );
+                }
                 if let Some(edge) = sample_pointer(hwnd, message == WM_MOUSELEAVE) {
                     dispatch(hwnd, Event::Pointer(edge));
                 }
-                pointer_feedback(hwnd, (message == WM_MOUSEMOVE).then(|| input::point(lp)));
+                pointer_feedback(hwnd, point);
             }
             WM_LBUTTONDOWN | WM_LBUTTONUP => {
                 click(hwnd, input::point(lp), message == WM_LBUTTONDOWN)
@@ -1165,12 +1594,23 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             }
             WM_SETCURSOR => {
                 let mut point = POINT::default();
-                if GetCursorPos(&mut point) != 0
-                    && ScreenToClient(hwnd, &mut point) != 0
-                    && WINDOW.with_borrow(|window| matches!(window.hit(point), Hit::Control(_)))
-                {
-                    SetCursor(LoadCursorW(null_mut(), IDC_HAND));
-                    return 1;
+                if GetCursorPos(&mut point) != 0 && ScreenToClient(hwnd, &mut point) != 0 {
+                    let is_control = if liquid_enabled() {
+                        LIQUID.with_borrow(|l| {
+                            l.as_ref().is_some_and(|host| {
+                                matches!(
+                                    host.hit_test(point.x, point.y),
+                                    liquid::bridge::LiquidHit::Control(..)
+                                )
+                            })
+                        })
+                    } else {
+                        WINDOW.with_borrow(|window| matches!(window.hit(point), Hit::Control(_)))
+                    };
+                    if is_control {
+                        SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+                        return 1;
+                    }
                 }
                 return DefWindowProcW(hwnd, message, wp, lp);
             }
@@ -1179,6 +1619,13 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
                 drop(WINDOW.with_borrow_mut(|w| w.drop_target.take()));
                 TREE.with(|tree| tree.clear());
                 paint::clear_caches();
+                LIQUID.with_borrow_mut(|l| {
+                    if let Some(host) = l.as_mut() {
+                        host.clear();
+                    }
+                });
+                LIQUID.with_borrow_mut(|l| *l = None);
+                LIQUID_ACTIVE.set(false);
                 WTSUnRegisterSessionNotification(hwnd);
                 drop(
                     WINDOW

@@ -63,6 +63,34 @@ impl Controller {
         }
     }
 
+    pub fn settings_failed(&self) -> bool {
+        self.settings_failed
+    }
+
+    pub fn status_msg(&self) -> Option<&'static str> {
+        self.status
+    }
+
+    #[allow(dead_code)]
+    pub fn cards_enabled(&self) -> bool {
+        self.cards
+    }
+
+    pub fn artwork(&self) -> Option<&Artwork> {
+        self.appearance.skin.show_artwork.then_some(&self.artwork)
+    }
+
+    pub fn active_device(&self) -> Option<u8> {
+        self.model
+            .details()
+            .audio
+            .devices
+            .iter()
+            .take(3)
+            .position(|d| d.active)
+            .map(|idx| idx as u8)
+    }
+
     pub fn configure(&mut self, cards: bool, diagnostic: bool) {
         self.cards = cards && !diagnostic;
         if diagnostic {
@@ -308,6 +336,22 @@ impl Controller {
         }) {
             return None;
         }
+        self.dispatch_action(clock, action)
+    }
+
+    pub fn activate_liquid(&mut self, clock: &impl Clock, action: Action) -> Option<Command> {
+        let dismiss = matches!(action, Action::Timer(inv_island::TimerAction::Done(_)))
+            && !self.model.pinned();
+        let command = self.dispatch_action(clock, action);
+        // The completed bubble owned the hover. Don't reopen the player underneath it.
+        if dismiss && !matches!(self.model.view(), View::Complete(_)) {
+            self.model
+                .dispatch(clock, Event::Pointer(Pointer::OutsideClick));
+        }
+        command
+    }
+
+    fn dispatch_action(&mut self, clock: &impl Clock, action: Action) -> Option<Command> {
         match action {
             Action::Timer(action) => {
                 self.model.dispatch(clock, Event::Timer(action));

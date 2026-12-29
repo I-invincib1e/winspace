@@ -197,6 +197,91 @@ impl Tree {
             }
         }
     }
+
+    pub fn publish_liquid(
+        &self,
+        hwnd: RawWindow,
+        buttons: &[(Button, RECT)],
+        focus: Option<usize>,
+        name: String,
+        generation: u64,
+    ) {
+        let mut rect = RECT::default();
+        if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+            return;
+        }
+        let mut state = self.0.lock().unwrap();
+        state.window = hwnd as isize;
+        state.bounds = UiaRect {
+            left: rect.left.into(),
+            top: rect.top.into(),
+            width: (rect.right - rect.left).into(),
+            height: (rect.bottom - rect.top).into(),
+        };
+        state.name = name;
+        let previous = std::mem::take(&mut state.items);
+        let mut focused = None;
+        for (index, (button, bounds)) in buttons.iter().enumerate() {
+            if bounds.left >= bounds.right || bounds.top >= bounds.bottom {
+                continue;
+            }
+            let id = previous
+                .iter()
+                .find(|item| {
+                    item.button.action == button.action
+                        && item.button.enabled == button.enabled
+                        && (!matches!(button.action, Action::Media(_))
+                            || state.generation == generation)
+                        && !state.items.iter().any(|used| used.id == item.id)
+                })
+                .map(|item| item.id)
+                .unwrap_or_else(|| {
+                    state.last_id = state.last_id.checked_add(1).unwrap_or(1);
+                    state.last_id
+                });
+            if focus == Some(index) {
+                focused = Some(id);
+            }
+            state.items.push(Item {
+                id,
+                button: *button,
+                bounds: UiaRect {
+                    left: (rect.left + bounds.left).into(),
+                    top: (rect.top + bounds.top).into(),
+                    width: (bounds.right - bounds.left).into(),
+                    height: (bounds.bottom - bounds.top).into(),
+                },
+            });
+        }
+        state.generation = generation;
+        let changed = previous
+            .iter()
+            .map(|i| i.id)
+            .ne(state.items.iter().map(|i| i.id));
+        let moved = state.focus != focused;
+        state.focus = focused;
+        drop(state);
+        // Providers can be called synchronously while raising events. Never
+        // hold the tree lock or the window's RefCell borrow across UIA calls.
+        unsafe {
+            if (changed || moved) && UiaClientsAreListening().as_bool() {
+                if changed {
+                    let _ = UiaRaiseStructureChangedEvent(
+                        &self.element(None).simple(),
+                        StructureChangeType_ChildrenInvalidated,
+                        null_mut(),
+                        0,
+                    );
+                }
+                if moved && focused.is_some() {
+                    let _ = UiaRaiseAutomationEvent(
+                        &self.element(focused).simple(),
+                        UIA_AutomationFocusChangedEventId,
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[derive(Clone)]

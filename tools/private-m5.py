@@ -436,6 +436,14 @@ if __name__ == "__main__":
                     s.gui.DestroyWindow(s.ed)
                 elif mode == "focus":
                     coding(Path(exe).resolve(strict=True), Path(sys.argv[5]))
+                elif mode == "liquid":
+                    script = Path(__file__).with_name("check-liquid.ps1")
+                    result = sp.run(
+                        ["powershell.exe", "-NoProfile", "-File", str(script),
+                         "-Executable", str(Path(exe).resolve(strict=True)), *sys.argv[5:]],
+                        stdout=out, stderr=sp.STDOUT, creationflags=sp.CREATE_NO_WINDOW,
+                    )
+                    sys.exit(result.returncode)
                 elif mode == "profile":
                     script = Path(__file__).with_name("profile-p2.py")
                     sys.argv = [str(script), exe, *sys.argv[5:]]

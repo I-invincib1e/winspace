@@ -160,6 +160,234 @@ impl TextMaskCache {
     }
 }
 
+#[allow(dead_code)]
+pub(super) fn measure_text_px(dpi: i32, font: Font, value: &str) -> (i32, i32) {
+    let Some((size, weight, display)) = text_spec(font) else {
+        return (0, 0);
+    };
+    let px = (size * dpi + 48) / 96;
+    if matches!(font, Font::Clock | Font::Digits | Font::Countdown) && value.len() == 5 {
+        let colon = (px * 26 + 50) / 100;
+        let cell = (px * 57 + 50) / 100;
+        return (4 * cell + colon, px);
+    }
+    let wide: Vec<u16> = value.encode_utf16().collect();
+    if wide.is_empty() {
+        return (0, px);
+    }
+    // SAFETY: Creates a temporary memory DC, selects the font briefly for
+    // measurement, and cleans up both before returning.
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return (0, px);
+        }
+        let mut fonts = FontBatch::new();
+        let (handle, transient) = fonts.get(px, weight, display);
+        let old = SelectObject(dc, handle);
+        let mut extent = SIZE::default();
+        GetTextExtentPoint32W(dc, wide.as_ptr(), wide.len() as i32, &mut extent);
+        SelectObject(dc, old);
+        if transient && !handle.is_null() {
+            DeleteObject(handle);
+        }
+        drop(fonts);
+        DeleteDC(dc);
+        (extent.cx, extent.cy.max(px))
+    }
+}
+
+#[allow(dead_code)]
+pub(super) struct TextMask {
+    pub width: usize,
+    pub height: usize,
+    pub alpha: Rc<[u8]>,
+}
+
+#[allow(dead_code)]
+pub(super) fn text_mask(
+    dpi: i32,
+    w: i32,
+    h: i32,
+    font: Font,
+    center: bool,
+    value: &str,
+    cacheable: bool,
+) -> io::Result<Option<TextMask>> {
+    let Some(kind) = FontKind::from(font) else {
+        return Ok(None);
+    };
+    if w <= 0 || h <= 0 {
+        return Ok(None);
+    }
+    if let Some(hit) = TEXT_CACHE.with_borrow_mut(|cache| {
+        cache.reset_for_dpi(dpi);
+        cache.get(w, h, kind, center, value)
+    }) {
+        return Ok(Some(TextMask {
+            width: hit.width,
+            height: hit.height,
+            alpha: hit.alpha,
+        }));
+    }
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: w,
+            biHeight: -h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    unsafe {
+        let mask_dc = CreateCompatibleDC(null_mut());
+        if mask_dc.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let mut mask_bits = null_mut();
+        let mask_bitmap = CreateDIBSection(
+            mask_dc,
+            &info,
+            DIB_RGB_COLORS,
+            &mut mask_bits,
+            null_mut(),
+            0,
+        );
+        if mask_bitmap.is_null() {
+            let error = io::Error::last_os_error();
+            DeleteDC(mask_dc);
+            return Err(error);
+        }
+        let old_mask = SelectObject(mask_dc, mask_bitmap);
+        SetBkMode(mask_dc, TRANSPARENT as i32);
+        PatBlt(mask_dc, 0, 0, w, h, BLACKNESS);
+        let mut fonts = FontBatch::new();
+        let view = Geometry::new(
+            dpi,
+            super::panel::Size {
+                width: 0,
+                height: 0,
+            },
+        );
+        let rect = RECT {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        };
+        text(mask_dc, &mut fonts, view, rect, value, font, center);
+        GdiFlush();
+        let src = std::slice::from_raw_parts(mask_bits.cast::<u32>(), w as usize * h as usize);
+        let alpha: Rc<[u8]> = src
+            .iter()
+            .map(|&p| (p & 255) as u8)
+            .collect::<Vec<_>>()
+            .into();
+        if cacheable && font != Font::NoteBody {
+            TEXT_CACHE.with_borrow_mut(|cache| {
+                cache.reset_for_dpi(dpi);
+                cache.insert(w, h, kind, center, value, Rc::clone(&alpha));
+            });
+        }
+        drop(fonts);
+        SelectObject(mask_dc, old_mask);
+        DeleteObject(mask_bitmap);
+        DeleteDC(mask_dc);
+        Ok(Some(TextMask {
+            width: w as usize,
+            height: h as usize,
+            alpha,
+        }))
+    }
+}
+
+#[allow(dead_code)]
+pub(super) fn submit_pixels(
+    hwnd: HWND,
+    position: POINT,
+    width: i32,
+    height: i32,
+    source_alpha: u8,
+    pixels: &[u32],
+    mut probe: Option<&mut profile::Probe>,
+) -> io::Result<()> {
+    if width <= 0 || height <= 0 || pixels.len() < width as usize * height as usize {
+        return Ok(());
+    }
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width,
+            biHeight: -height,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let blend = BLENDFUNCTION {
+        BlendOp: AC_SRC_OVER as u8,
+        BlendFlags: 0,
+        SourceConstantAlpha: source_alpha,
+        AlphaFormat: AC_SRC_ALPHA as u8,
+    };
+    unsafe {
+        let t_surf = probe.is_some().then(std::time::Instant::now);
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let mut bits = null_mut();
+        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if bitmap.is_null() {
+            let error = io::Error::last_os_error();
+            DeleteDC(dc);
+            return Err(error);
+        }
+        let old = SelectObject(dc, bitmap);
+        let count = width as usize * height as usize;
+        std::slice::from_raw_parts_mut(bits.cast::<u32>(), count).copy_from_slice(&pixels[..count]);
+        if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_surf) {
+            p.surf_us += t0.elapsed().as_micros() as u64;
+        }
+        let size = SIZE {
+            cx: width,
+            cy: height,
+        };
+        let t_sub = probe.is_some().then(std::time::Instant::now);
+        let ok = UpdateLayeredWindow(
+            hwnd,
+            null_mut(),
+            &position,
+            &size,
+            dc,
+            &POINT::default(),
+            0,
+            &blend,
+            ULW_ALPHA,
+        );
+        if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_sub) {
+            p.submit_us = t0.elapsed().as_micros() as u64;
+        }
+        let t_drop = probe.is_some().then(std::time::Instant::now);
+        SelectObject(dc, old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        if let (Some(p), Some(t0)) = (probe, t_drop) {
+            p.surf_us += t0.elapsed().as_micros() as u64;
+        }
+        if ok == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
+    }
+}
+
 thread_local! {
     static TEXT_CACHE: RefCell<TextMaskCache> = const { RefCell::new(TextMaskCache::new()) };
 }
