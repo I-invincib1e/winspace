@@ -13,7 +13,7 @@ use super::super::paint;
 use super::super::panel::{Action, Bounds, Button, Font};
 use super::super::profile;
 use super::layout::build_scene;
-use super::material::{clear_caches, render_liquid};
+use super::material::{clear_caches, render_liquid_profiled};
 use super::physics::PhysicsEngine;
 use super::sdf::SdfShape;
 use super::types::{
@@ -219,11 +219,22 @@ impl LiquidHost {
 
     pub fn focused_action(&self) -> Option<Action> {
         let fid = self.pointer.focused?;
-        let snap = self.snapshot.as_ref()?;
-        snap.elements
-            .iter()
-            .find(|a| a.element.id == fid && a.element.enabled)
-            .and_then(|a| element_action(&a.element))
+        self.snapshot
+            .as_ref()
+            .and_then(|snap| {
+                snap.elements
+                    .iter()
+                    .find(|a| a.element.id == fid && a.element.enabled && !a.retiring)
+                    .map(|a| &a.element)
+            })
+            .or_else(|| {
+                self.scene
+                    .as_ref()?
+                    .elements
+                    .iter()
+                    .find(|e| e.id == fid && e.enabled)
+            })
+            .and_then(element_action)
     }
 
     pub fn activate_focused(&mut self) -> Option<LiquidRelease> {
@@ -232,17 +243,28 @@ impl LiquidHost {
             self.context_open = !self.context_open;
             return Some(LiquidRelease::ToggleContextMenu);
         }
-        let snap = self.snapshot.as_ref()?;
-        let anim = snap
-            .elements
-            .iter()
-            .find(|a| a.element.id == fid && a.element.enabled)?;
-        if let ElementId::PageDot(idx) = anim.element.id {
+        let el = self
+            .snapshot
+            .as_ref()
+            .and_then(|snap| {
+                snap.elements
+                    .iter()
+                    .find(|a| a.element.id == fid && a.element.enabled && !a.retiring)
+                    .map(|a| &a.element)
+            })
+            .or_else(|| {
+                self.scene
+                    .as_ref()?
+                    .elements
+                    .iter()
+                    .find(|e| e.id == fid && e.enabled)
+            })?;
+        if let ElementId::PageDot(idx) = el.id {
             let active = self
                 .scene
                 .as_ref()
                 .map_or(Card::Activity, |s| s.active_card);
-            let card = match anim.element.action {
+            let card = match el.action {
                 Some(Action::Card(c)) => c,
                 _ => card_for_index(idx),
             };
@@ -253,12 +275,16 @@ impl LiquidHost {
             };
             return Some(LiquidRelease::CycleCard(target));
         }
-        element_action(&anim.element).map(LiquidRelease::Action)
+        element_action(el).map(LiquidRelease::Action)
     }
 
     pub fn close_context_menu(&mut self) -> bool {
         if self.context_open {
             self.context_open = false;
+            if self.pointer.focused.is_some() {
+                self.pointer.focused = Some(ElementId::ContextMenuTrigger);
+                self.pointer_dirty = true;
+            }
             true
         } else {
             false
@@ -268,13 +294,12 @@ impl LiquidHost {
     pub fn sync_pointer(&mut self, skin: &Skin, reduced: bool, now_ms: f64) {
         self.reduced = reduced;
         self.last_time_ms = now_ms;
-        if let Some(scene) = &self.scene {
+        if self.scene.is_some() {
             self.physics
-                .sync(scene, self.pointer, skin, reduced, now_ms);
+                .sync_pointer_only(self.pointer, skin, reduced, now_ms);
             self.pointer_dirty = false;
-            let snap = self.physics.snapshot();
             let info = monitor_info_or_default();
-            self.apply_snapshot_with_info(snap, skin, info);
+            self.refresh_snapshot_with_info(skin, info);
         }
     }
 
@@ -285,8 +310,9 @@ impl LiquidHost {
         reduced: bool,
         now_ms: f64,
         dpi: i32,
-    ) {
+    ) -> bool {
         let dpi = dpi.max(48);
+        let prev_dpi = self.dpi;
         self.dpi = dpi;
         self.reduced = reduced;
         self.last_time_ms = now_ms;
@@ -391,16 +417,49 @@ impl LiquidHost {
                 .iter()
                 .any(|e| e.id == fid && e.enabled && is_interactive(e))
         {
-            self.pointer.focused = None;
+            self.pointer.focused = if !scene.visible {
+                None
+            } else {
+                let is_valid = |id: ElementId| {
+                    scene
+                        .elements
+                        .iter()
+                        .any(|e| e.id == id && e.enabled && is_interactive(e))
+                };
+                if fid == ElementId::NoteClear {
+                    [ElementId::NoteContent, ElementId::NotePaste]
+                        .into_iter()
+                        .find(|&id| is_valid(id))
+                } else if matches!(
+                    fid,
+                    ElementId::ShelfRemove(_) | ElementId::ShelfClear | ElementId::ShelfPaste
+                ) {
+                    [ElementId::ShelfPaste, ElementId::ShelfClear]
+                        .into_iter()
+                        .find(|&id| is_valid(id))
+                } else {
+                    None
+                }
+                .or_else(|| {
+                    scene
+                        .elements
+                        .iter()
+                        .find(|e| e.enabled && is_interactive(e))
+                        .map(|e| e.id)
+                })
+            };
         }
 
         let initial_boot = self.snapshot.is_none();
-        self.physics
-            .sync(&scene, self.pointer, skin, reduced || initial_boot, now_ms);
-        self.pointer_dirty = false;
-        let snap = self.physics.snapshot();
+        let scene_changed = prev_dpi != dpi || self.scene.as_ref() != Some(&scene);
         self.scene = Some(scene);
-        self.apply_snapshot_with_info(snap, skin, info);
+        if let Some(scene) = &self.scene {
+            self.physics
+                .sync(scene, self.pointer, skin, reduced || initial_boot, now_ms);
+        }
+        self.pointer_dirty = false;
+        self.refresh_snapshot_with_info(skin, info);
+        scene_changed
     }
 
     pub fn step_frame(&mut self, skin: &Skin, reduced: bool, now_ms: f64, dpi: i32) -> bool {
@@ -408,28 +467,30 @@ impl LiquidHost {
         self.dpi = dpi;
         self.reduced = reduced;
         self.last_time_ms = now_ms;
-        if self.pointer_dirty {
-            if let Some(scene) = &self.scene {
-                self.physics
-                    .sync(scene, self.pointer, skin, reduced, now_ms);
-            }
+        if self.scene.is_some() {
+            self.physics
+                .sync_pointer_only(self.pointer, skin, reduced, now_ms);
             self.pointer_dirty = false;
+            let info = monitor_info_or_default();
+            self.refresh_snapshot_with_info(skin, info);
         }
-        let snap = self.physics.step(now_ms, skin, reduced);
-        let visible = snap.visible;
-        let info = monitor_info_or_default();
-        self.apply_snapshot_with_info(snap, skin, info);
-        visible
+        self.is_visible()
     }
 
-    fn apply_snapshot_with_info(&mut self, snap: MotionSnapshot, skin: &Skin, info: MONITORINFO) {
-        if !snap.visible {
+    fn refresh_snapshot_with_info(&mut self, skin: &Skin, info: MONITORINFO) {
+        if let Some(snap) = self.snapshot.as_mut() {
+            self.physics.snapshot_into(snap);
+        } else {
+            self.snapshot = Some(self.physics.snapshot());
+        }
+        let visible = self.snapshot.as_ref().is_some_and(|s| s.visible);
+        if !visible {
             self.shape = None;
             self.canvas = None;
-            self.snapshot = Some(snap);
             return;
         }
-        let shape = SdfShape::from_snapshot(&snap, skin);
+        let snap = self.snapshot.as_ref().unwrap();
+        let shape = SdfShape::from_snapshot(snap, skin);
         let canvas = anchor_canvas(
             info.rcMonitor,
             info.rcWork,
@@ -440,7 +501,6 @@ impl LiquidHost {
         );
         self.shape = Some(shape);
         self.canvas = Some(canvas);
-        self.snapshot = Some(snap);
     }
 
     pub fn draw(
@@ -474,7 +534,7 @@ impl LiquidHost {
         let count = canvas.width_px as usize * canvas.height_px as usize;
         let mut pixels = self.pixel_scratch.borrow_mut();
         pixels.resize(count, 0);
-        render_liquid(
+        render_liquid_profiled(
             &mut pixels,
             canvas,
             snap,
@@ -483,6 +543,7 @@ impl LiquidHost {
             &theme,
             skin,
             WallpaperBackdrop::Transparent,
+            probe.as_deref_mut(),
         )?;
         if let (Some(p), Some(t0)) = (probe.as_deref_mut(), t_raster) {
             p.raster_us += t0.elapsed().as_micros() as u64;
@@ -539,7 +600,9 @@ impl LiquidHost {
         LiquidHit::Body(bubble)
     }
 
-    pub fn update_pointer(&mut self, px: i32, py: i32, inside: bool, skin: &Skin) -> bool {
+    /// Updates `self.pointer` from client coordinates without triggering physics or layout sync.
+    /// Returns `(needs_redraw, zone_changed)`.
+    pub fn stage_pointer(&mut self, px: i32, py: i32, inside: bool, skin: &Skin) -> (bool, bool) {
         let prev = self.pointer;
         if !inside {
             self.pointer.inside_canvas = false;
@@ -573,8 +636,9 @@ impl LiquidHost {
             };
         }
 
+        let zone_changed = self.pointer.hover_zone != prev.hover_zone;
         let state_changed = self.pointer.inside_canvas != prev.inside_canvas
-            || self.pointer.hover_zone != prev.hover_zone
+            || zone_changed
             || self.pointer.hot != prev.hot;
         let proximity_changed = (self.pointer.proximity - prev.proximity).abs() > 0.01;
         let pos_moved = self.pointer.inside_canvas
@@ -582,18 +646,24 @@ impl LiquidHost {
                 || (self.pointer.scene_pos[1] - prev.scene_pos[1]).abs() > 0.5)
             && (self.pointer.proximity > 0.01 || self.pointer.hover_zone != HoverZone::None);
 
-        if (state_changed || proximity_changed)
-            && let Some(scene) = &self.scene
-        {
-            self.physics
-                .sync(scene, self.pointer, skin, self.reduced, self.last_time_ms);
-            self.pointer_dirty = false;
-            let snap = self.physics.snapshot();
-            let info = monitor_info_or_default();
-            self.apply_snapshot_with_info(snap, skin, info);
+        let needs_redraw = state_changed || proximity_changed || pos_moved;
+        if needs_redraw {
+            self.pointer_dirty = true;
         }
+        (needs_redraw, zone_changed)
+    }
 
-        state_changed || proximity_changed || pos_moved
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn update_pointer(&mut self, px: i32, py: i32, inside: bool, skin: &Skin) -> bool {
+        let (needs_redraw, _) = self.stage_pointer(px, py, inside, skin);
+        if needs_redraw && self.scene.is_some() {
+            self.physics
+                .sync_pointer_only(self.pointer, skin, self.reduced, self.last_time_ms);
+            self.pointer_dirty = false;
+            let info = monitor_info_or_default();
+            self.refresh_snapshot_with_info(skin, info);
+        }
+        needs_redraw
     }
 
     pub fn press(&mut self, px: i32, py: i32) -> Option<LiquidHit> {
@@ -690,7 +760,7 @@ impl LiquidHost {
         }
         let mut out = Vec::new();
         for anim in &snap.elements {
-            if anim.opacity <= 0.25 || anim.retiring || !anim.element.enabled {
+            if anim.opacity <= 0.25 || anim.retiring {
                 continue;
             }
             let Some(action) = element_action(&anim.element) else {
@@ -762,7 +832,9 @@ impl LiquidHost {
 
     pub fn uia_focus_index(&self, buttons: &[(Button, RECT)]) -> Option<usize> {
         let action = self.focused_action()?;
-        buttons.iter().position(|(b, _)| b.action == action)
+        buttons
+            .iter()
+            .position(|(b, _)| b.enabled && b.action == action)
     }
 
     pub fn tab_elements(&self, current: Option<ElementId>, backwards: bool) -> Option<ElementId> {
@@ -770,7 +842,7 @@ impl LiquidHost {
         if !snap.visible {
             return None;
         }
-        let ids: Vec<ElementId> = snap
+        let mut ids: Vec<ElementId> = snap
             .elements
             .iter()
             .filter(|anim| {
@@ -781,6 +853,18 @@ impl LiquidHost {
             })
             .map(|anim| anim.element.id)
             .collect();
+        if ids.is_empty()
+            && let Some(scene) = &self.scene
+            && scene.visible
+        {
+            ids.extend(
+                scene
+                    .elements
+                    .iter()
+                    .filter(|e| e.enabled && is_interactive(e))
+                    .map(|e| e.id),
+            );
+        }
         let count = ids.len();
         if count == 0 {
             return None;
@@ -796,20 +880,32 @@ impl LiquidHost {
     }
 
     pub fn element_for_action(&self, action: Action) -> Option<ElementId> {
-        let snap = self.snapshot.as_ref()?;
-        snap.elements
-            .iter()
-            .find(|anim| {
-                anim.opacity > 0.25
-                    && !anim.retiring
-                    && anim.element.enabled
-                    && element_action(&anim.element) == Some(action)
+        self.snapshot
+            .as_ref()
+            .and_then(|snap| {
+                snap.elements
+                    .iter()
+                    .find(|anim| {
+                        anim.opacity > 0.25
+                            && !anim.retiring
+                            && anim.element.enabled
+                            && element_action(&anim.element) == Some(action)
+                    })
+                    .map(|anim| anim.element.id)
             })
-            .map(|anim| anim.element.id)
+            .or_else(|| {
+                self.scene
+                    .as_ref()?
+                    .elements
+                    .iter()
+                    .find(|e| e.enabled && element_action(e) == Some(action))
+                    .map(|e| e.id)
+            })
     }
 
     pub fn clear(&mut self) {
         clear_caches();
+        self.hysteresis = LayoutHysteresis::default();
         self.physics.reset();
         self.pointer = PointerState::default();
         self.scene = None;

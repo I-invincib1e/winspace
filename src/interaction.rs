@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-const ENTER: Duration = Duration::from_millis(250);
-const LEAVE: Duration = Duration::from_millis(400);
+pub(super) const DEFAULT_ENTER: Duration = Duration::from_millis(250);
+pub(super) const DEFAULT_LEAVE: Duration = Duration::from_millis(400);
 
 /// A click on a control dispatches that control's action instead of BodyClick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,12 +23,23 @@ pub(super) enum Interaction {
 }
 
 impl Interaction {
+    #[allow(dead_code)]
     pub fn apply(&mut self, now: Duration, pointer: Pointer) {
+        self.apply_with(now, pointer, DEFAULT_ENTER, DEFAULT_LEAVE);
+    }
+
+    pub fn apply_with(
+        &mut self,
+        now: Duration,
+        pointer: Pointer,
+        enter_delay: Duration,
+        leave_delay: Duration,
+    ) {
         use Pointer::*;
         *self = match (*self, pointer) {
-            (Self::Compact, Enter) => Self::ExpandingAt(now + ENTER),
+            (Self::Compact, Enter) => Self::ExpandingAt(now + enter_delay),
             (Self::ExpandingAt(_), Leave) => Self::Compact,
-            (Self::Hovered, Leave) => Self::CollapsingAt(now + LEAVE),
+            (Self::Hovered, Leave) => Self::CollapsingAt(now + leave_delay),
             (Self::CollapsingAt(_), Enter) => Self::Hovered,
             (Self::Pinned, BodyClick) | (_, OutsideClick) => Self::Compact,
             (_, BodyClick) => Self::Pinned,

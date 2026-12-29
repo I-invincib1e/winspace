@@ -1,7 +1,7 @@
 # Invoked by private-m5.py only. All window messages target the test process.
 param(
     [Parameter(Mandatory=$true)][string]$Executable,
-    [ValidateSet(96,120,144)][int]$Dpi = 120
+    [ValidateSet(96,120,144,168,192)][int]$Dpi = 120
 )
 $ErrorActionPreference = 'Stop'
 if (!$env:INV_M5_DESKTOP) { throw 'Launch through private-m5.py' }
@@ -136,6 +136,28 @@ function Test-Merge {
     if ($positions.Count -lt 2) { throw 'No moving completion bounds observed' }
     Write-Host "Merge checked $samples UIA samples, $($positions.Count) distinct Done rectangles"
 }
+function Get-GpuNames {
+    $names = [System.Collections.Generic.List[string]]::new()
+    $classKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    if (Test-Path -LiteralPath $classKey) {
+        foreach ($sub in Get-ChildItem -LiteralPath $classKey -ErrorAction SilentlyContinue) {
+            try {
+                $desc = (Get-ItemProperty -LiteralPath $sub.PSPath -Name 'DriverDesc' -ErrorAction Stop).DriverDesc
+                if ($desc -and !$names.Contains($desc)) { $names.Add($desc) }
+            } catch {}
+        }
+    }
+    return ($names -join '; ')
+}
+function Get-Stats([double[]]$Values) {
+    $sorted = @($Values | Sort-Object)
+    if (!$sorted.Count) { return @{ n=0; p50=0; p95=0; max=0 } }
+    $p50 = $sorted[[Math]::Floor(($sorted.Count - 1) * 0.50)]
+    $p95 = $sorted[[Math]::Min($sorted.Count - 1, [Math]::Ceiling($sorted.Count * 0.95) - 1)]
+    $max = $sorted[-1]
+    return @{ n=$sorted.Count; p50=$p50; p95=$p95; max=$max }
+}
+
 $target = Join-Path (Split-Path -Parent $PSScriptRoot) 'target'
 $local = Join-Path $target ('liquid-test-' + [guid]::NewGuid())
 [void][IO.Directory]::CreateDirectory($local)
@@ -220,23 +242,51 @@ try {
     Start-Sleep -Milliseconds 2000
     if ((Read-Controls).Count -ne 0) { throw 'Expected dormant island' }
 } finally {
-    if (!$app.HasExited) {
+    $exitedEarly = $app.HasExited
+    $timedOut = $false
+    if (!$exitedEarly) {
         $app.StandardInput.WriteLine('quit')
-        if (!$app.WaitForExit(3000)) { $app.Kill(); $app.WaitForExit() }
+        $app.StandardInput.Flush()
+        if (!$app.WaitForExit(3000)) {
+            $timedOut = $true
+            $app.Kill()
+            $app.WaitForExit()
+        }
     }
     $exitCode = $app.ExitCode
     $app.Dispose()
 }
-if ($exitCode) { throw 'Error during shutdown' }
+if ($exitCode) {
+    $tail = ($trace.Result -split '\r?\n' | Where-Object { $_ } | Select-Object -Last 8) -join ' | '
+    throw "Error during shutdown (exit=$exitCode early=$exitedEarly timeout=$timedOut): $tail"
+}
 $rows = $trace.Result -split '\r?\n' | Where-Object { $_ -match '^profile(_hdr)?,' } | ConvertFrom-Csv
 $frames = @($rows | Where-Object { $_.dpi -eq $Dpi -and $_.reason -eq 1 })
 if (!$frames.Count -or $rows[-1].anim -ne '0' -or $rows[-1].view -ne '1') {
     throw 'Missing profile frames or idle did not settle'
 }
-foreach ($key in 'total_us','raster_us','submit_us','uia_us') {
-    $values = @($frames | ForEach-Object { [int]$_.$key } | Sort-Object)
-    $p50 = $values[[Math]::Floor($values.Count * 0.50)]
-    $p95 = $values[[Math]::Floor($values.Count * 0.95)]
-    Write-Host "$key p50=$p50 p95=$p95"
+$gpuNames = Get-GpuNames
+if ($gpuNames) { Write-Host "gpus=$gpuNames" }
+
+foreach ($key in 'total_us','raster_us','backdrop_us','shapes_us','text_us','submit_us','uia_us','alloc_n') {
+    $vals = [double[]]@($frames | ForEach-Object { [double]$_.$key })
+    $st = Get-Stats $vals
+    Write-Host ("{0} p50={1:F0} p95={2:F0} max={3:F0}" -f $key, $st.p50, $st.p95, $st.max)
 }
+$totalMs = Get-Stats ([double[]]@($frames | ForEach-Object { [double]$_.total_us / 1000.0 }))
+$rasterMs = Get-Stats ([double[]]@($frames | ForEach-Object { [double]$_.raster_us / 1000.0 }))
+$allocKb = Get-Stats ([double[]]@($frames | ForEach-Object { [double]$_.alloc_b / 1024.0 }))
+$misses144 = @($frames | Where-Object { [double]$_.total_us -gt 6944.0 }).Count
+$misses60 = @($frames | Where-Object { [double]$_.total_us -gt 16667.0 }).Count
+$intervals = [System.Collections.Generic.List[double]]::new()
+for ($i = 1; $i -lt $frames.Count; $i++) {
+    $dtMs = ([double]$frames[$i].ts_us - [double]$frames[$i - 1].ts_us) / 1000.0
+    if ($dtMs -gt 0 -and $dtMs -lt 250.0) { $intervals.Add($dtMs) }
+}
+$intStats = Get-Stats ($intervals.ToArray())
+$intMiss144 = @($intervals | Where-Object { $_ -gt 6.944 }).Count
+Write-Host ("total_ms p50={0:F3} p95={1:F3} max={2:F3} over_6_94ms={3}/{4}" -f $totalMs.p50, $totalMs.p95, $totalMs.max, $misses144, $frames.Count)
+Write-Host ("raster_ms p50={0:F3} p95={1:F3} max={2:F3}" -f $rasterMs.p50, $rasterMs.p95, $rasterMs.max)
+Write-Host ("alloc_kb p50={0:F2} p95={1:F2} max={2:F2}" -f $allocKb.p50, $allocKb.p95, $allocKb.max)
+Write-Host ("interval_ms n={0} p50={1:F3} p95={2:F3} max={3:F3} over_6_94ms={4} over_16_7ms={5}" -f $intStats.n, $intStats.p50, $intStats.p95, $intStats.max, $intMiss144, $misses60)
 Write-Host "PASS $($frames.Count) animation frames, dormant settled"

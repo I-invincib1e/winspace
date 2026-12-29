@@ -84,7 +84,7 @@ pub fn build_scene(
             }
             Card::Controls => build_controls_card(input, measure),
             Card::Shelf => build_shelf_card(input, measure),
-            Card::Note => build_note_card(input),
+            Card::Note => build_note_card(input, measure),
         },
         View::Complete(completion) => build_complete(input, completion, measure),
     }
@@ -269,15 +269,6 @@ fn file_ext(name: &str, is_dir: bool) -> String {
     "FILE".into()
 }
 
-fn truncate_name(value: &str, max_chars: usize) -> String {
-    if value.chars().count() <= max_chars {
-        return value.to_owned();
-    }
-    let mut out: String = value.chars().take(max_chars.saturating_sub(1)).collect();
-    out.push('…');
-    out
-}
-
 fn action_accessible_name(action: Action) -> &'static str {
     use TimerAction::*;
     match action {
@@ -296,6 +287,7 @@ fn action_accessible_name(action: Action) -> &'static str {
         Action::Card(Card::Controls) => "Show Controls card",
         Action::Card(Card::Shelf) => "Show File Shelf card",
         Action::Card(Card::Note) => "Show Quick Note card",
+        Action::ContextMenu => "More options and navigation",
         Action::HideTen => "Hide island for 10 minutes",
         Action::Seek => "Media playback progress",
         Action::Volume => "Master output volume",
@@ -396,7 +388,7 @@ fn privacy_dots_width(details: &Details<'_>) -> f32 {
     if count == 0 {
         0.0
     } else {
-        count as f32 * 10.0 + 4.0
+        count as f32 * 10.0 + 6.0
     }
 }
 
@@ -446,19 +438,15 @@ fn append_top_right_privacy_dots(
         return;
     }
     let start_x = primary.right() - 12.0 - (count as f32 * 10.0);
-    append_privacy_dots(elements, details, start_x, 8.0);
+    append_privacy_dots(elements, details, start_x, 7.0);
 }
 
-fn dock_extra_height(input: &LayoutInput<'_>, has_note_actions: bool) -> f32 {
+fn dock_extra_height(input: &LayoutInput<'_>, _has_note_actions: bool) -> f32 {
     if !input.pinned {
         return 0.0;
     }
-    let dock_h = 34.0;
-    let context_h = if input.context_open {
-        if has_note_actions { 34.0 } else { 32.0 }
-    } else {
-        0.0
-    };
+    let dock_h = 36.0;
+    let context_h = if input.context_open { 34.0 } else { 0.0 };
     dock_h + context_h
 }
 
@@ -475,12 +463,17 @@ fn append_dock_and_context(
     if !input.pinned {
         return;
     }
-    let btn_w = 30.0;
-    let btn_h = 24.0;
-    let gap = 8.0;
-    let total_dock_w = 4.0 * btn_w + 3.0 * gap;
+    let btn_h = 28.0;
     let trigger_w = 28.0;
     let right_margin = 14.0;
+    let gap_avail = (primary.w - 12.0 - right_margin - trigger_w - 6.0).max(60.0);
+    let (btn_w, gap) = if 4.0 * 30.0 + 3.0 * 8.0 <= gap_avail {
+        (30.0, 8.0)
+    } else {
+        let g = 4.0;
+        (((gap_avail - 3.0 * g) / 4.0).max(16.0), g)
+    };
+    let total_dock_w = 4.0 * btn_w + 3.0 * gap;
     let max_dock_right = primary.right() - right_margin - trigger_w - 6.0;
     let dock_x0 = (primary.cx() - total_dock_w * 0.5)
         .min(max_dock_right - total_dock_w)
@@ -529,8 +522,8 @@ fn append_dock_and_context(
             ElementId::ContextMenuTrigger,
             BubbleAssignment::Primary,
             FRect::new(trigger_x, dock_y, trigger_w, btn_h),
-            None,
-            "More options",
+            Some(Action::ContextMenu),
+            action_accessible_name(Action::ContextMenu),
             true,
             ElementKind::Button {
                 label: "⋯".into(),
@@ -552,11 +545,11 @@ fn append_dock_and_context(
 
     if input.context_open {
         let ctx_y = dock_y + btn_h + 6.0;
-        let ctx_h = 24.0;
+        let ctx_h = 26.0;
         if active_card == Card::Note {
             let note_nonempty = !input.details.note.is_empty();
             let avail_ctx_w = (primary.right() - 14.0 - (primary.x + 14.0)).max(120.0);
-            let hide_w = (avail_ctx_w * 0.31).clamp(64.0, 92.0);
+            let hide_w = (avail_ctx_w * 0.34).clamp(72.0, 96.0);
             let chip_w = ((avail_ctx_w - hide_w - 18.0) / 3.0).clamp(38.0, 56.0);
             let mut x = primary.x + 14.0;
             let specs = [
@@ -619,7 +612,7 @@ fn append_dock_and_context(
                 90.0,
             ));
         } else {
-            let hide_w = 98.0;
+            let hide_w = 98.0_f32.min((primary.w - 28.0).max(48.0));
             elements.push(emerge_in_primary(
                 elem(
                     ElementId::ContextHide,
@@ -682,26 +675,28 @@ fn build_idle(
     ));
 
     let time_x = mark_x + mark_w + gap;
-    let time_w = (r.right() - pad_x - dots_w - time_x).max(24.0);
-    scene.elements.push(elem(
-        ElementId::DormantTime,
-        BubbleAssignment::Primary,
-        FRect::new(time_x, 0.0, time_w, h),
-        None,
-        "Current time",
-        false,
-        ElementKind::Label {
-            text: input.clock_text.to_owned(),
-            font: Font::Clock,
-            center: true,
-            muted: false,
-        },
-    ));
+    let time_w = (r.right() - pad_x - dots_w - time_x).max(0.0);
+    if time_w >= 16.0 {
+        scene.elements.push(elem(
+            ElementId::DormantTime,
+            BubbleAssignment::Primary,
+            FRect::new(time_x, 0.0, time_w, h),
+            None,
+            "Current time",
+            false,
+            ElementKind::Label {
+                text: input.clock_text.to_owned(),
+                font: Font::Clock,
+                center: true,
+                muted: false,
+            },
+        ));
+    }
 
     append_privacy_dots(
         &mut scene.elements,
         input.details,
-        r.right() - pad_x - dots_w + 2.0,
+        r.right() - pad_x - dots_w + 6.0,
         h * 0.5,
     );
     scene
@@ -788,39 +783,43 @@ fn populate_compact_music_elements(
     let play_x = rect.right() - 6.0 - dots_w - play_size;
     let wave_size = 16.0;
     let wave_x = play_x - 4.0 - wave_size;
-    let title_w = (wave_x - 6.0 - text_left).max(16.0);
+    let title_w = (wave_x - 6.0 - text_left).max(0.0);
 
-    elements.push(elem(
-        ElementId::MediaTitle,
-        bubble,
-        FRect::new(text_left, 0.0, title_w, h),
-        None,
-        "Media title",
-        false,
-        ElementKind::Label {
-            text: media.title.clone(),
-            font: Font::Title,
-            center: false,
-            muted: false,
-        },
-    ));
+    if title_w >= 8.0 {
+        elements.push(elem(
+            ElementId::MediaTitle,
+            bubble,
+            FRect::new(text_left, 0.0, title_w, h),
+            None,
+            "Media title",
+            false,
+            ElementKind::Label {
+                text: media.title.clone(),
+                font: Font::Title,
+                center: false,
+                muted: false,
+            },
+        ));
+    }
 
     let playing = media.playback == Playback::Playing;
     let wave_symbol = match input.media_pulse_phase {
         Some(phase) if playing => Symbol::Pulse(phase),
         _ => Symbol::Wave(playing),
     };
-    elements.push(elem(
-        ElementId::MediaWaveform,
-        bubble,
-        FRect::new(wave_x, (h - wave_size) * 0.5, wave_size, wave_size),
-        None,
-        if playing { "Playing" } else { "Paused" },
-        false,
-        ElementKind::Symbol {
-            symbol: wave_symbol,
-        },
-    ));
+    if wave_x >= text_left - 2.0 {
+        elements.push(elem(
+            ElementId::MediaWaveform,
+            bubble,
+            FRect::new(wave_x, (h - wave_size) * 0.5, wave_size, wave_size),
+            None,
+            if playing { "Playing" } else { "Paused" },
+            false,
+            ElementKind::Symbol {
+                symbol: wave_symbol,
+            },
+        ));
+    }
 
     let cmd = toggle_transport(media);
     let action = Action::Media(cmd);
@@ -841,7 +840,7 @@ fn populate_compact_music_elements(
         append_privacy_dots(
             elements,
             input.details,
-            rect.right() - 4.0 - dots_w + 2.0,
+            rect.right() - 6.0 - dots_w + 6.0,
             h * 0.5,
         );
     }
@@ -879,33 +878,44 @@ fn build_pulse_music(
 
     let h = 58.0;
     let pad = shell_pad(input.skin, false);
-    let art_size = 42.0;
+    let art_size = 38.0;
     let left_chrome = if show_art {
         10.0 + art_size + 10.0
     } else {
         pad
     };
+    let dots_w = privacy_dots_width(input.details);
     let text_w = title_w.max(artist_w + 22.0).max(96.0);
-    let raw_w = left_chrome + text_w + 12.0 + 36.0 + 12.0;
+    let raw_w = left_chrome + text_w + 12.0 + 36.0 + dots_w + 12.0;
     let w = clamp_width(raw_w, input.skin, input.work_width_dip);
 
     let primary = primary_surface(input.skin, w, h, false);
     scene.primary = primary;
     let r = primary.rect;
 
+    let sync_w = if show_art {
+        (w - 20.0).min(w * 0.94).max(0.0)
+    } else {
+        (w * 0.85).min(w * 0.94)
+    };
     let text_left = if show_art {
         if let Some(art) = input.artwork {
-            scene.elements.push(elem(
-                ElementId::MediaArtwork,
-                BubbleAssignment::Primary,
-                FRect::new(r.x + 10.0, 8.0, art_size, art_size),
-                None,
-                "Album artwork",
-                false,
-                ElementKind::Artwork {
-                    artwork: art.clone(),
-                    track_revision: input.track_revision,
-                },
+            scene.elements.push(with_emergence(
+                elem(
+                    ElementId::MediaArtwork,
+                    BubbleAssignment::Primary,
+                    FRect::new(r.x + 10.0, 10.0, art_size, art_size),
+                    None,
+                    "Album artwork",
+                    false,
+                    ElementKind::Artwork {
+                        artwork: art.clone(),
+                        track_revision: input.track_revision,
+                    },
+                ),
+                ElementId::MediaPlayback,
+                sync_w,
+                48.0,
             ));
         }
         r.x + 10.0 + art_size + 10.0
@@ -914,47 +924,66 @@ fn build_pulse_music(
     };
 
     let play_size = 36.0;
-    let play_x = r.right() - 12.0 - play_size;
-    let avail_w = (play_x - 10.0 - text_left).max(40.0);
+    let play_x = r.right() - 12.0 - dots_w - play_size;
+    let avail_w = (play_x - 10.0 - text_left).max(0.0);
+    let sync_anchor = if show_art {
+        ElementId::MediaArtwork
+    } else {
+        ElementId::MediaPlayback
+    };
 
-    scene.elements.push(elem(
-        ElementId::MediaTitle,
-        BubbleAssignment::Primary,
-        FRect::new(text_left, 9.0, avail_w, 22.0),
-        None,
-        "Media title",
-        false,
-        ElementKind::Label {
-            text: media.title.clone(),
-            font: Font::Title,
-            center: false,
-            muted: false,
-        },
-    ));
+    if avail_w >= 8.0 {
+        scene.elements.push(with_emergence(
+            elem(
+                ElementId::MediaTitle,
+                BubbleAssignment::Primary,
+                FRect::new(text_left, 9.0, avail_w, 22.0),
+                None,
+                "Media title",
+                false,
+                ElementKind::Label {
+                    text: media.title.clone(),
+                    font: Font::Title,
+                    center: false,
+                    muted: false,
+                },
+            ),
+            sync_anchor,
+            sync_w,
+            48.0,
+        ));
+    }
 
     let playing = media.playback == Playback::Playing;
     let wave_symbol = match input.media_pulse_phase {
         Some(phase) if playing => Symbol::Pulse(phase),
         _ => Symbol::Wave(playing),
     };
-    scene.elements.push(elem(
-        ElementId::MediaWaveform,
-        BubbleAssignment::Primary,
-        FRect::new(text_left, 33.0, 16.0, 16.0),
-        None,
-        if playing { "Playing" } else { "Paused" },
-        false,
-        ElementKind::Symbol {
-            symbol: wave_symbol,
-        },
+    scene.elements.push(with_emergence(
+        elem(
+            ElementId::MediaWaveform,
+            BubbleAssignment::Primary,
+            FRect::new(text_left, 33.0, 16.0, 16.0),
+            None,
+            if playing { "Playing" } else { "Paused" },
+            false,
+            ElementKind::Symbol {
+                symbol: wave_symbol,
+            },
+        ),
+        sync_anchor,
+        sync_w,
+        48.0,
     ));
 
-    if let Some(artist) = &media.artist {
+    if let Some(artist) = &media.artist
+        && avail_w > 22.0
+    {
         scene.elements.push(with_emergence(
             elem(
                 ElementId::MediaArtist,
                 BubbleAssignment::Primary,
-                FRect::new(text_left + 22.0, 31.0, (avail_w - 22.0).max(24.0), 18.0),
+                FRect::new(text_left + 22.0, 31.0, (avail_w - 22.0).max(8.0), 18.0),
                 None,
                 "Media artist",
                 false,
@@ -966,7 +995,7 @@ fn build_pulse_music(
                 },
             ),
             ElementId::MediaTitle,
-            180.0,
+            sync_w,
             48.0,
         ));
     }
@@ -986,7 +1015,14 @@ fn build_pulse_music(
         },
     ));
 
-    append_top_right_privacy_dots(&mut scene.elements, input.details, r);
+    if dots_w > 0.0 {
+        append_privacy_dots(
+            &mut scene.elements,
+            input.details,
+            r.right() - 12.0 - dots_w + 6.0,
+            h * 0.5,
+        );
+    }
     scene
 }
 
@@ -1092,73 +1128,80 @@ fn build_expanded_music_card(
     let next_x = r.right() - pad - 32.0;
     let play_x = next_x - 4.0 - 38.0;
     let prev_x = play_x - 4.0 - 32.0;
-    let avail_text_w = (prev_x - 10.0 - text_left).max(8.0);
+    let avail_text_w = (prev_x - 10.0 - text_left).max(0.0);
 
     let title_y = mid - (title_h + artist_h) * 0.5;
-    scene.elements.push(elem(
-        ElementId::MediaTitle,
-        BubbleAssignment::Primary,
-        FRect::new(text_left, title_y, avail_text_w, title_h),
-        None,
-        "Media title",
-        false,
-        ElementKind::Label {
-            text: media.title.clone(),
-            font: Font::Title,
-            center: false,
-            muted: false,
-        },
-    ));
-
-    if let Some(artist) = &media.artist {
-        scene.elements.push(emerge_in_primary(
-            elem(
-                ElementId::MediaArtist,
-                BubbleAssignment::Primary,
-                FRect::new(
-                    text_left,
-                    title_y + title_h + 3.0,
-                    avail_text_w,
-                    artist_h - 3.0,
-                ),
-                None,
-                "Media artist",
-                false,
-                ElementKind::Label {
-                    text: artist.clone(),
-                    font: Font::Muted,
-                    center: false,
-                    muted: true,
-                },
-            ),
+    if avail_text_w >= 8.0 {
+        scene.elements.push(elem(
             ElementId::MediaTitle,
-            w,
-            h,
-            200.0,
-            96.0,
+            BubbleAssignment::Primary,
+            FRect::new(text_left, title_y, avail_text_w, title_h),
+            None,
+            "Media title",
+            false,
+            ElementKind::Label {
+                text: media.title.clone(),
+                font: Font::Title,
+                center: false,
+                muted: false,
+            },
         ));
+
+        if let Some(artist) = &media.artist {
+            scene.elements.push(emerge_in_primary(
+                elem(
+                    ElementId::MediaArtist,
+                    BubbleAssignment::Primary,
+                    FRect::new(
+                        text_left,
+                        title_y + title_h + 3.0,
+                        avail_text_w,
+                        artist_h - 3.0,
+                    ),
+                    None,
+                    "Media artist",
+                    false,
+                    ElementKind::Label {
+                        text: artist.clone(),
+                        font: Font::Muted,
+                        center: false,
+                        muted: true,
+                    },
+                ),
+                ElementId::MediaTitle,
+                w,
+                h,
+                200.0,
+                96.0,
+            ));
+        }
     }
 
-    let prev_action = Action::Media(Transport::Previous);
-    scene.elements.push(emerge_in_primary(
-        elem(
-            ElementId::MediaPrevious,
-            BubbleAssignment::Primary,
-            FRect::new(prev_x, mid - 16.0, 32.0, 32.0),
-            Some(prev_action),
-            action_accessible_name(prev_action),
-            control_enabled(media, Transport::Previous),
-            ElementKind::Transport {
-                command: Transport::Previous,
-                emphasis: ControlEmphasis::Borderless,
-            },
-        ),
-        ElementId::MediaPlayback,
-        w,
-        h,
-        240.0,
-        68.0,
-    ));
+    let transport_min_w = (w * 0.92).max(310.0);
+    let transport_min_h = (h * 0.84).max(116.0);
+
+    if prev_x >= r.x + pad {
+        let prev_action = Action::Media(Transport::Previous);
+        scene.elements.push(emerge_in_primary(
+            elem(
+                ElementId::MediaPrevious,
+                BubbleAssignment::Primary,
+                FRect::new(prev_x, mid - 16.0, 32.0, 32.0),
+                Some(prev_action),
+                action_accessible_name(prev_action),
+                control_enabled(media, Transport::Previous),
+                ElementKind::Transport {
+                    command: Transport::Previous,
+                    emphasis: ControlEmphasis::Borderless,
+                },
+            ),
+            ElementId::MediaPlayback,
+            w,
+            h,
+            transport_min_w,
+            transport_min_h,
+        ));
+    }
 
     let play_cmd = toggle_transport(media);
     let play_action = Action::Media(play_cmd);
@@ -1192,17 +1235,23 @@ fn build_expanded_music_card(
         ElementId::MediaPlayback,
         w,
         h,
-        240.0,
-        68.0,
+        transport_min_w,
+        transport_min_h,
     ));
 
     if let Some(tl) = input.details.timeline
         && tl.duration_ms > 0
     {
-        let time_w = measure(Font::Caption, "-88:88").0.ceil().max(40.0);
+        let remaining_ms = tl.duration_ms.saturating_sub(tl.position_ms);
+        let long_timeline = tl.duration_ms >= 6_000_000 || tl.position_ms >= 6_000_000;
+        let time_template = if long_timeline { "-888:88" } else { "-88:88" };
+        let time_w = measure(Font::Caption, time_template)
+            .0
+            .ceil()
+            .max(if long_timeline { 48.0 } else { 40.0 });
         let fill = ((tl.position_ms.min(tl.duration_ms) * 1000) / tl.duration_ms) as u16;
         let slider_x = r.x + pad + time_w + 4.0;
-        let slider_w = (w - pad * 2.0 - time_w * 2.0 - 8.0).max(48.0);
+        let slider_w = (w - pad * 2.0 - time_w * 2.0 - 8.0).max(12.0);
 
         scene.elements.push(emerge_in_primary(
             elem(
@@ -1216,7 +1265,7 @@ fn build_expanded_music_card(
                     text: clock_ms(tl.position_ms),
                     font: Font::Caption,
                     center: false,
-                    muted: true,
+                    muted: false,
                 },
             ),
             ElementId::MediaProgress,
@@ -1231,13 +1280,13 @@ fn build_expanded_music_card(
                 ElementId::MediaProgress,
                 BubbleAssignment::Primary,
                 FRect::new(slider_x, timeline_y + 2.0, slider_w, 12.0),
-                tl.seekable.then_some(Action::Seek),
+                None,
                 action_accessible_name(Action::Seek),
-                tl.seekable,
+                false,
                 ElementKind::Slider {
                     fill,
                     accent: true,
-                    thumb: tl.seekable,
+                    thumb: false,
                 },
             ),
             ElementId::MediaTitle,
@@ -1247,7 +1296,6 @@ fn build_expanded_music_card(
             82.0,
         ));
 
-        let remaining_ms = tl.duration_ms.saturating_sub(tl.position_ms);
         scene.elements.push(emerge_in_primary(
             elem(
                 ElementId::MediaRemaining,
@@ -1260,7 +1308,7 @@ fn build_expanded_music_card(
                     text: format!("-{}", clock_ms(remaining_ms)),
                     font: Font::Caption,
                     center: false,
-                    muted: true,
+                    muted: false,
                 },
             ),
             ElementId::MediaProgress,
@@ -1275,33 +1323,40 @@ fn build_expanded_music_card(
         // Keep the launch point next to the edge from which the timer detaches.
         let action = actions.first().copied().unwrap_or(TimerAction::Start);
         let caption = timer_caption(action);
-        let label_w = (measure(Font::Body, caption).0 + 18.0).max(84.0);
         let x = r.right() - pad - 20.0;
+        let label_w = (measure(Font::Body, caption).0 + 18.0)
+            .max(84.0)
+            .min((x - 16.0 - r.x - pad).max(48.0));
         let y = divider_y + 6.0;
-        for item in [
-            elem(
-                ElementId::FocusStatus,
-                BubbleAssignment::Primary,
-                FRect::new(
-                    r.x + pad,
-                    y,
-                    (x - label_w - 12.0 - r.x - pad).max(1.0),
-                    30.0,
+        let status_w = (x - label_w - 12.0) - (r.x + pad);
+        if status_w >= 16.0 {
+            scene.elements.push(emerge_in_primary(
+                elem(
+                    ElementId::FocusStatus,
+                    BubbleAssignment::Primary,
+                    FRect::new(r.x + pad, y, status_w, 30.0),
+                    None,
+                    "Focus timer",
+                    false,
+                    ElementKind::Label {
+                        text: "Focus timer".into(),
+                        font: Font::Muted,
+                        center: false,
+                        muted: true,
+                    },
                 ),
-                None,
-                "Focus timer",
-                false,
-                ElementKind::Label {
-                    text: "Focus timer".into(),
-                    font: Font::Muted,
-                    center: false,
-                    muted: true,
-                },
-            ),
+                ElementId::MediaPlayback,
+                w,
+                h,
+                0.0,
+                h * 0.92,
+            ));
+        }
+        for item in [
             elem(
                 ElementId::FocusActionPrimary,
                 BubbleAssignment::Primary,
-                FRect::new(x - label_w - 4.0, y, label_w, 30.0),
+                FRect::new((x - label_w - 4.0).max(r.x + pad), y, label_w, 30.0),
                 Some(Action::Timer(action)),
                 action_accessible_name(Action::Timer(action)),
                 true,
@@ -1407,35 +1462,14 @@ fn append_focus_row(
     let text_x = rect.x + pad + icon_size + 10.0;
     let mut right_edge = rect.right() - pad;
 
-    if let Some(&secondary_cmd) = actions.get(1) {
+    let sec_layout = actions.get(1).copied().map(|secondary_cmd| {
         let sec_w = if rect.w < 260.0 { 54.0 } else { 64.0 };
         let sec_x = right_edge - sec_w;
-        let action = Action::Timer(secondary_cmd);
-        elements.push(emerge_in_primary(
-            elem(
-                ElementId::FocusActionSecondary,
-                bubble,
-                FRect::new(sec_x, row_y + 1.0, sec_w, 30.0),
-                Some(action),
-                action_accessible_name(action),
-                true,
-                ElementKind::Button {
-                    label: timer_caption(secondary_cmd).into(),
-                    icon: None,
-                    emphasis: ControlEmphasis::Borderless,
-                    show_label: true,
-                },
-            ),
-            ElementId::FocusActionPrimary,
-            rect.w,
-            rect.h,
-            200.0,
-            70.0,
-        ));
         right_edge = sec_x - 6.0;
-    }
+        (secondary_cmd, sec_x, sec_w)
+    });
 
-    if let Some(&primary_cmd) = actions.first() {
+    let prim_layout = actions.first().copied().map(|primary_cmd| {
         let prim_w = match primary_cmd {
             TimerAction::Start | TimerAction::StartFive => {
                 if rect.w < 260.0 {
@@ -1453,6 +1487,12 @@ fn append_focus_row(
             }
         };
         let prim_x = right_edge - prim_w;
+        right_edge = prim_x - 8.0;
+        (primary_cmd, prim_x, prim_w)
+    });
+
+    // Push FocusActionPrimary before FocusActionSecondary for natural left-to-right Tab / UIA order.
+    if let Some((primary_cmd, prim_x, prim_w)) = prim_layout {
         let action = Action::Timer(primary_cmd);
         elements.push(emerge_in_primary(
             elem(
@@ -1475,7 +1515,31 @@ fn append_focus_row(
             200.0,
             48.0,
         ));
-        right_edge = prim_x - 8.0;
+    }
+
+    if let Some((secondary_cmd, sec_x, sec_w)) = sec_layout {
+        let action = Action::Timer(secondary_cmd);
+        elements.push(emerge_in_primary(
+            elem(
+                ElementId::FocusActionSecondary,
+                bubble,
+                FRect::new(sec_x, row_y + 1.0, sec_w, 30.0),
+                Some(action),
+                action_accessible_name(action),
+                true,
+                ElementKind::Button {
+                    label: timer_caption(secondary_cmd).into(),
+                    icon: None,
+                    emphasis: ControlEmphasis::Borderless,
+                    show_label: true,
+                },
+            ),
+            ElementId::FocusActionPrimary,
+            rect.w,
+            rect.h,
+            200.0,
+            70.0,
+        ));
     }
 
     let status_anchor = if emerge_indicator {
@@ -1483,70 +1547,73 @@ fn append_focus_row(
     } else {
         ElementId::FocusIndicator
     };
-    let label_w = (right_edge - text_x).max(16.0);
-    if let Some(timer) = focus {
-        let _ = measure_stable_digits(measure, Font::Countdown, Some(timer.seconds));
-        elements.push(emerge_in_primary(
-            elem(
-                ElementId::FocusStatus,
+    let label_w = (right_edge - text_x).max(0.0);
+    if label_w >= 12.0 {
+        if let Some(timer) = focus {
+            let _ = measure_stable_digits(measure, Font::Countdown, Some(timer.seconds));
+            elements.push(emerge_in_primary(
+                elem(
+                    ElementId::FocusStatus,
+                    bubble,
+                    FRect::new(text_x, row_y - 1.0, label_w, 14.0),
+                    None,
+                    "Focus status",
+                    false,
+                    ElementKind::Label {
+                        text: if timer.paused { "Paused" } else { "Focus" }.into(),
+                        font: Font::Muted,
+                        center: false,
+                        muted: true,
+                    },
+                ),
+                status_anchor,
+                rect.w,
+                rect.h,
+                180.0,
+                48.0,
+            ));
+            let mut remaining = elem(
+                ElementId::FocusRemaining,
                 bubble,
-                FRect::new(text_x, row_y - 1.0, label_w, 14.0),
+                FRect::new(text_x, row_y + 13.0, label_w, 20.0),
                 None,
-                "Focus status",
+                "Remaining time",
                 false,
                 ElementKind::Label {
-                    text: if timer.paused { "Paused" } else { "Focus" }.into(),
-                    font: Font::Muted,
-                    center: false,
-                    muted: true,
-                },
-            ),
-            status_anchor,
-            rect.w,
-            rect.h,
-            180.0,
-            48.0,
-        ));
-        let mut remaining = elem(
-            ElementId::FocusRemaining,
-            bubble,
-            FRect::new(text_x, row_y + 13.0, label_w, 20.0),
-            None,
-            "Remaining time",
-            false,
-            ElementKind::Label {
-                text: digits(timer),
-                font: Font::Countdown,
-                center: false,
-                muted: false,
-            },
-        );
-        if emerge_indicator {
-            remaining = emerge_in_primary(remaining, status_anchor, rect.w, rect.h, 180.0, 48.0);
-        }
-        elements.push(remaining);
-    } else {
-        elements.push(emerge_in_primary(
-            elem(
-                ElementId::FocusStatus,
-                bubble,
-                FRect::new(text_x, row_y, label_w, 32.0),
-                None,
-                "Focus timer",
-                false,
-                ElementKind::Label {
-                    text: "Focus timer".into(),
-                    font: Font::Title,
+                    text: digits(timer),
+                    font: Font::Countdown,
                     center: false,
                     muted: false,
                 },
-            ),
-            status_anchor,
-            rect.w,
-            rect.h,
-            180.0,
-            48.0,
-        ));
+            );
+            if emerge_indicator {
+                remaining =
+                    emerge_in_primary(remaining, status_anchor, rect.w, rect.h, 180.0, 48.0);
+            }
+            elements.push(remaining);
+        } else {
+            elements.push(emerge_in_primary(
+                elem(
+                    ElementId::FocusStatus,
+                    bubble,
+                    FRect::new(text_x, row_y, label_w, 32.0),
+                    None,
+                    "Focus timer",
+                    false,
+                    ElementKind::Label {
+                        text: "Focus timer".into(),
+                        font: Font::Title,
+                        center: false,
+                        muted: false,
+                    },
+                ),
+                status_anchor,
+                rect.w,
+                rect.h,
+                180.0,
+                48.0,
+            ));
+        }
     }
 }
 
@@ -1567,7 +1634,9 @@ fn build_focus(
 
     let mut scene = base_scene(input, Card::Activity, None);
     let status_str = if timer.paused { "Paused" } else { "Focus" };
-    let status_w = sanitize_measure(measure(Font::Muted, status_str).0).max(34.0);
+    let status_w = sanitize_measure(measure(Font::Muted, "Paused").0)
+        .max(sanitize_measure(measure(Font::Muted, "Focus").0))
+        .max(42.0);
     let digits_w = measure_stable_digits(measure, Font::Digits, Some(timer.seconds));
     let dots_w = privacy_dots_width(input.details);
     let pad = shell_pad(input.skin, true);
@@ -1605,25 +1674,27 @@ fn build_focus(
         },
     ));
     let digits_x = status_x + status_w + 6.0;
-    let avail_digits_w = (r.right() - pad - dots_w - digits_x).max(36.0);
-    scene.elements.push(elem(
-        ElementId::FocusRemaining,
-        BubbleAssignment::Primary,
-        FRect::new(digits_x, 0.0, avail_digits_w, h),
-        None,
-        "Remaining time",
-        false,
-        ElementKind::Label {
-            text: digits(timer),
-            font: Font::Digits,
-            center: true,
-            muted: false,
-        },
-    ));
+    let avail_digits_w = (r.right() - pad - dots_w - digits_x).max(0.0);
+    if avail_digits_w >= 16.0 {
+        scene.elements.push(elem(
+            ElementId::FocusRemaining,
+            BubbleAssignment::Primary,
+            FRect::new(digits_x, 0.0, avail_digits_w, h),
+            None,
+            "Remaining time",
+            false,
+            ElementKind::Label {
+                text: digits(timer),
+                font: Font::Digits,
+                center: true,
+                muted: false,
+            },
+        ));
+    }
     append_privacy_dots(
         &mut scene.elements,
         input.details,
-        r.right() - pad - dots_w + 2.0,
+        r.right() - pad - dots_w + 6.0,
         h * 0.5,
     );
     scene
@@ -1859,7 +1930,12 @@ fn build_music_and_focus_split(
             64.0,
         ));
     } else {
-        let icon_x = sec_rect.x + 9.0;
+        let show_digits = sec_w >= 62.0;
+        let icon_x = if show_digits {
+            sec_rect.x + 9.0
+        } else {
+            sec_rect.cx() - 8.0
+        };
         scene.elements.push(with_emergence(
             elem(
                 ElementId::FocusIndicator,
@@ -1873,30 +1949,34 @@ fn build_music_and_focus_split(
                 },
             ),
             ElementId::FocusIndicator,
-            (sec_w * 0.45).max(24.0),
+            (sec_w * 0.45).max(24.0).min(sec_w * 0.9),
             sec_h * 0.65,
         ));
-        let rem_x = icon_x + 16.0 + 7.0;
-        let rem_w = (sec_rect.right() - 9.0 - rem_x).max(36.0);
-        scene.elements.push(with_emergence(
-            elem(
-                ElementId::FocusRemaining,
-                BubbleAssignment::Secondary,
-                FRect::new(rem_x, 0.0, rem_w, sec_h),
-                None,
-                "Remaining time",
-                false,
-                ElementKind::Label {
-                    text: digits(timer),
-                    font: Font::Digits,
-                    center: false,
-                    muted: false,
-                },
-            ),
-            ElementId::FocusIndicator,
-            sec_w * 0.94,
-            sec_h * 0.85,
-        ));
+        if show_digits {
+            let rem_x = icon_x + 16.0 + 7.0;
+            let rem_w = (sec_rect.right() - 9.0 - rem_x).max(0.0);
+            if rem_w >= 24.0 {
+                scene.elements.push(with_emergence(
+                    elem(
+                        ElementId::FocusRemaining,
+                        BubbleAssignment::Secondary,
+                        FRect::new(rem_x, 0.0, rem_w, sec_h),
+                        None,
+                        "Remaining time",
+                        false,
+                        ElementKind::Label {
+                            text: digits(timer),
+                            font: Font::Digits,
+                            center: false,
+                            muted: false,
+                        },
+                    ),
+                    ElementId::FocusIndicator,
+                    (sec_w * 0.86).max(62.0).min(sec_w * 0.94),
+                    sec_h * 0.85,
+                ));
+            }
+        }
     }
 
     scene
@@ -1915,8 +1995,8 @@ fn build_music_and_focus_merged(
 
     let raw_title_w = measure(Font::Body, &media.title).0;
     let title_w = stabilize_width(
-        &mut hysteresis.last_title,
-        &mut hysteresis.title_width_dip,
+        &mut hysteresis.last_body_title,
+        &mut hysteresis.body_title_width_dip,
         &media.title,
         raw_title_w,
     );
@@ -1958,22 +2038,24 @@ fn build_music_and_focus_merged(
     let digits_x = r.right() - pad - dots_w - digits_w;
     let timer_x = digits_x - 4.0 - 16.0;
     let play_x = timer_x - 8.0 - 28.0;
-    let title_box_w = (play_x - 6.0 - text_left).max(16.0);
+    let title_box_w = (play_x - 6.0 - text_left).max(0.0);
 
-    scene.elements.push(elem(
-        ElementId::MediaTitle,
-        BubbleAssignment::Primary,
-        FRect::new(text_left, 0.0, title_box_w, h),
-        None,
-        "Media title",
-        false,
-        ElementKind::Label {
-            text: media.title.clone(),
-            font: Font::Body,
-            center: false,
-            muted: false,
-        },
-    ));
+    if title_box_w >= 8.0 {
+        scene.elements.push(elem(
+            ElementId::MediaTitle,
+            BubbleAssignment::Primary,
+            FRect::new(text_left, 0.0, title_box_w, h),
+            None,
+            "Media title",
+            false,
+            ElementKind::Label {
+                text: media.title.clone(),
+                font: Font::Body,
+                center: false,
+                muted: false,
+            },
+        ));
+    }
 
     let cmd = toggle_transport(media);
     let action = Action::Media(cmd);
@@ -2020,7 +2102,7 @@ fn build_music_and_focus_merged(
     append_privacy_dots(
         &mut scene.elements,
         input.details,
-        r.right() - pad - dots_w + 2.0,
+        r.right() - pad - dots_w + 6.0,
         h * 0.5,
     );
     scene
@@ -2062,9 +2144,24 @@ fn build_controls_card(
         format!("CPU {}% · RAM {ram}{bat}", d.stats.cpu_pct)
     };
     let stats_w = sanitize_measure(measure(Font::Caption, &stats_text).0).max(120.0);
-    let bottom_row_needed = pad * 2.0 + 68.0 + 6.0 + 90.0 + 8.0 + stats_w;
+    let shown_devices = d.audio.devices.len().min(3);
+    let max_dev_w = d
+        .audio
+        .devices
+        .iter()
+        .take(3)
+        .map(|dev| sanitize_measure(measure(Font::Caption, &dev.name).0) + 34.0)
+        .fold(0.0f32, f32::max);
+    let devices_row_needed = if shown_devices > 0 {
+        pad * 2.0
+            + shown_devices as f32 * max_dev_w
+            + (shown_devices.saturating_sub(1) as f32) * 6.0
+    } else {
+        0.0
+    };
+    let bottom_row_needed = pad * 2.0 + 72.0 + 6.0 + 94.0 + 8.0 + stats_w;
     let w = clamp_width(
-        bottom_row_needed.max(368.0),
+        bottom_row_needed.max(devices_row_needed).max(368.0),
         input.skin,
         input.work_width_dip,
     );
@@ -2075,14 +2172,13 @@ fn build_controls_card(
 
     let brightness_y = d.brightness.map(|b| {
         let by = y;
-        y += 28.0;
+        y += 34.0;
         (by, b)
     });
 
-    let shown_devices = d.audio.devices.len().min(3);
     let devices_y = if shown_devices > 0 {
         let dy = y;
-        y += 32.0;
+        y += 31.0;
         Some(dy)
     } else {
         None
@@ -2100,14 +2196,14 @@ fn build_controls_card(
     let r = primary.rect;
     let inner_w = (w - pad * 2.0).max(80.0);
 
-    // Volume row: mute button + interactive slider
+    // Volume row: read-only speaker icon + unbacked meter
     scene.elements.push(elem(
         ElementId::ControlMute,
         BubbleAssignment::Primary,
         FRect::new(r.x + pad, volume_y, 28.0, 28.0),
-        Some(Action::Mute),
+        None,
         action_accessible_name(Action::Mute),
-        d.audio.available,
+        false,
         ElementKind::Button {
             label: if d.audio.muted {
                 "Muted".into()
@@ -2118,65 +2214,75 @@ fn build_controls_card(
                 muted: d.audio.muted,
                 level: d.audio.volume,
             }),
-            emphasis: if d.audio.available {
-                ControlEmphasis::Subtle
-            } else {
-                ControlEmphasis::Disabled
-            },
+            emphasis: ControlEmphasis::Disabled,
             show_label: false,
         },
     ));
 
-    let vol_slider_x = r.x + pad + 36.0;
-    let vol_slider_w = (r.right() - pad - vol_slider_x).max(60.0);
+    let slider_x = r.x + pad + 34.0;
+    let slider_w = (r.right() - pad - slider_x).max(24.0);
     scene.elements.push(elem(
         ElementId::ControlVolume,
         BubbleAssignment::Primary,
-        FRect::new(vol_slider_x, volume_y + 4.0, vol_slider_w, 20.0),
-        d.audio.available.then_some(Action::Volume),
+        FRect::new(slider_x, volume_y + 4.0, slider_w, 20.0),
+        None,
         action_accessible_name(Action::Volume),
-        d.audio.available,
+        false,
         ElementKind::Slider {
             fill: u16::from(d.audio.volume.min(100)) * 10,
             accent: !d.audio.muted && d.audio.available,
-            thumb: d.audio.available,
+            thumb: false,
         },
     ));
 
-    // Brightness slider ONLY when supported by hardware (`details.brightness.is_some()`).
+    // Brightness meter ONLY when supported by hardware (`details.brightness.is_some()`),
+    // aligned identically with the Volume icon + slider column above.
     if let Some((by, pct)) = brightness_y {
+        scene.elements.push(elem(
+            ElementId::ControlBrightnessIcon,
+            BubbleAssignment::Primary,
+            FRect::new(r.x + pad, by, 28.0, 28.0),
+            None,
+            action_accessible_name(Action::Brightness),
+            false,
+            ElementKind::Button {
+                label: "Brightness".into(),
+                icon: Some(Symbol::Brightness),
+                emphasis: ControlEmphasis::Disabled,
+                show_label: false,
+            },
+        ));
         scene.elements.push(elem(
             ElementId::ControlBrightness,
             BubbleAssignment::Primary,
-            FRect::new(r.x + pad, by, inner_w, 20.0),
-            Some(Action::Brightness),
+            FRect::new(slider_x, by + 4.0, slider_w, 20.0),
+            None,
             action_accessible_name(Action::Brightness),
-            true,
+            false,
             ElementKind::Slider {
                 fill: u16::from(pct.min(100)) * 10,
                 accent: true,
-                thumb: true,
+                thumb: false,
             },
         ));
     }
 
-    // Audio output device switcher (up to 3 devices)
+    // Audio output device indicators (up to 3 devices, read-only until OS switch adapter exists)
     if let Some(dy) = devices_y {
         let gap = 6.0;
         let chip_w = (inner_w - gap * (shown_devices as f32 - 1.0)) / shown_devices as f32;
         for (idx, dev) in d.audio.devices.iter().take(3).enumerate() {
             let cx = r.x + pad + idx as f32 * (chip_w + gap);
             let is_active = active_device == Some(idx as u8) || dev.active;
-            let action = Action::OutputDevice(idx as u8);
             scene.elements.push(elem(
                 ElementId::ControlDevice(idx as u8),
                 BubbleAssignment::Primary,
-                FRect::new(cx, dy, chip_w, 26.0),
-                Some(action),
-                action_accessible_name(action),
-                true,
+                FRect::new(cx, dy, chip_w, 25.0),
+                None,
+                action_accessible_name(Action::OutputDevice(idx as u8)),
+                false,
                 ElementKind::Button {
-                    label: truncate_name(&dev.name, 14),
+                    label: dev.name.clone(),
                     icon: Some(Symbol::Wave(is_active)),
                     emphasis: if is_active {
                         ControlEmphasis::Subtle
@@ -2190,8 +2296,8 @@ fn build_controls_card(
     }
 
     // Windows Settings shortcuts + telemetry
-    let mixer_w = if inner_w < 240.0 { 56.0 } else { 68.0 };
-    let bt_w = if inner_w < 240.0 { 74.0 } else { 88.0 };
+    let mixer_w = if inner_w < 240.0 { 60.0 } else { 72.0 };
+    let bt_w = if inner_w < 240.0 { 82.0 } else { 94.0 };
     scene.elements.push(elem(
         ElementId::ControlMixer,
         BubbleAssignment::Primary,
@@ -2205,7 +2311,7 @@ fn build_controls_card(
                 muted: false,
                 level: 80,
             }),
-            emphasis: ControlEmphasis::Borderless,
+            emphasis: ControlEmphasis::Subtle,
             show_label: true,
         },
     ));
@@ -2220,7 +2326,7 @@ fn build_controls_card(
         ElementKind::Button {
             label: "Bluetooth".into(),
             icon: Some(Symbol::Signal),
-            emphasis: ControlEmphasis::Borderless,
+            emphasis: ControlEmphasis::Subtle,
             show_label: true,
         },
     ));
@@ -2330,10 +2436,14 @@ fn build_shelf_card(
     let n = d.shelf.len().min(SHELF_CAP);
     let pad = shell_pad(input.skin, false);
 
-    let w = clamp_width(368.0, input.skin, input.work_width_dip);
+    let w = clamp_width(
+        if n >= 2 { 436.0 } else { 368.0 },
+        input.skin,
+        input.work_width_dip,
+    );
     let header_y = 14.0;
     let content_y = 46.0;
-    let chip_h = 38.0;
+    let chip_h = if n >= 2 { 42.0 } else { 38.0 };
     let row_gap = 6.0;
 
     let content_h = if n == 0 {
@@ -2354,35 +2464,37 @@ fn build_shelf_card(
     let r = primary.rect;
     let inner_w = (w - pad * 2.0).max(80.0);
 
-    let paste_w = 78.0;
-    let clear_w = 54.0;
+    let paste_w = if inner_w < 240.0 { 68.0 } else { 78.0 };
+    let clear_w = if inner_w < 240.0 { 48.0 } else { 54.0 };
     let clear_x = r.right() - pad - clear_w;
     let paste_x = clear_x - 6.0 - paste_w;
-    let hint_w = (paste_x - 8.0 - (r.x + pad)).max(80.0);
+    let hint_w = (paste_x - 8.0 - (r.x + pad)).max(0.0);
     let header_text = input
         .status
         .map(str::to_owned)
         .unwrap_or_else(|| format!("Shelf  {n}/{SHELF_CAP}"));
     let _ = measure(Font::Title, &header_text);
 
-    scene.elements.push(elem(
-        ElementId::ShelfHint,
-        BubbleAssignment::Primary,
-        FRect::new(r.x + pad, header_y, hint_w, 24.0),
-        None,
-        "File shelf status",
-        false,
-        ElementKind::Label {
-            text: header_text,
-            font: if input.status.is_some() {
-                Font::Caption
-            } else {
-                Font::Title
+    if hint_w >= 24.0 {
+        scene.elements.push(elem(
+            ElementId::ShelfHint,
+            BubbleAssignment::Primary,
+            FRect::new(r.x + pad, header_y, hint_w, 24.0),
+            None,
+            "File shelf status",
+            false,
+            ElementKind::Label {
+                text: header_text,
+                font: if input.status.is_some() {
+                    Font::Caption
+                } else {
+                    Font::Title
+                },
+                center: false,
+                muted: input.status.is_some(),
             },
-            center: false,
-            muted: input.status.is_some(),
-        },
-    ));
+        ));
+    }
 
     scene.elements.push(elem(
         ElementId::ShelfPaste,
@@ -2414,7 +2526,7 @@ fn build_shelf_card(
             label: "Clear".into(),
             icon: None,
             emphasis: if n > 0 {
-                ControlEmphasis::Borderless
+                ControlEmphasis::Subtle
             } else {
                 ControlEmphasis::Disabled
             },
@@ -2439,8 +2551,8 @@ fn build_shelf_card(
         ));
     } else if n == 1 {
         let item = &d.shelf[0];
-        let rem_w = 24.0;
-        let chip_w = (inner_w - rem_w - 4.0).max(80.0);
+        let rem_w = 28.0;
+        let chip_w = (inner_w - rem_w - 4.0).max(28.0);
         let reveal_action = Action::ShelfReveal(0, d.shelf_revision);
         scene.elements.push(elem(
             ElementId::ShelfItem(0),
@@ -2488,8 +2600,8 @@ fn build_shelf_card(
     } else {
         let col_gap = 8.0;
         let slot_w = (inner_w - col_gap) * 0.5;
-        let rem_w = 22.0;
-        let chip_w = (slot_w - rem_w - 2.0).max(56.0);
+        let rem_w = 28.0;
+        let chip_w = (slot_w - rem_w - 2.0).max(28.0);
         for (idx, item) in d.shelf.iter().take(SHELF_CAP).enumerate() {
             let col = (idx % 2) as f32;
             let row = (idx / 2) as f32;
@@ -2556,7 +2668,10 @@ fn build_shelf_card(
 
 /// State G (`Card::Note`): Clean writing surface without permanent button rows.
 /// `NotePaste`, `NoteCopy`, `NoteClear` are exposed ONLY when `input.context_open`.
-fn build_note_card(input: &LayoutInput<'_>) -> LiquidScene {
+fn build_note_card(
+    input: &LayoutInput<'_>,
+    measure: &mut dyn FnMut(Font, &str) -> (f32, f32),
+) -> LiquidScene {
     let mut scene = base_scene(input, Card::Note, None);
     scene.expanded_primary = true;
     let d = input.details;
@@ -2567,7 +2682,8 @@ fn build_note_card(input: &LayoutInput<'_>) -> LiquidScene {
     let (wrapped_lines, hidden_lines) = note_lines(
         d.note,
         d.note_editing.then_some(d.caret),
-        (inner_w - 28.0).max(120.0),
+        (inner_w - 26.0).max(40.0),
+        measure,
     );
     let placeholder = d.note.is_empty() && !d.note_editing;
     let display_lines = if placeholder {
@@ -2618,25 +2734,23 @@ fn build_note_card(input: &LayoutInput<'_>) -> LiquidScene {
         "Clears on lock".into()
     };
 
-    scene.elements.push(elem(
-        ElementId::NoteStatus,
-        BubbleAssignment::Primary,
-        FRect::new(
-            r.x + pad + 116.0,
-            header_y + 2.0,
-            (inner_w - 116.0).max(60.0),
-            18.0,
-        ),
-        None,
-        "Note status",
-        false,
-        ElementKind::Label {
-            text: hint,
-            font: Font::Caption,
-            center: false,
-            muted: true,
-        },
-    ));
+    let status_w = (inner_w - 116.0).max(0.0);
+    if status_w >= 24.0 {
+        scene.elements.push(elem(
+            ElementId::NoteStatus,
+            BubbleAssignment::Primary,
+            FRect::new(r.x + pad + 116.0, header_y + 2.0, status_w, 18.0),
+            None,
+            "Note status",
+            false,
+            ElementKind::Label {
+                text: hint,
+                font: Font::Caption,
+                center: false,
+                muted: false,
+            },
+        ));
+    }
 
     scene.elements.push(elem(
         ElementId::NoteContent,
@@ -2669,46 +2783,101 @@ fn build_note_card(input: &LayoutInput<'_>) -> LiquidScene {
     scene
 }
 
-fn note_lines(text: &str, caret: Option<usize>, max_line_px: f32) -> (Vec<String>, bool) {
+fn note_lines(
+    text: &str,
+    caret: Option<usize>,
+    max_line_dip: f32,
+    measure: &mut dyn FnMut(Font, &str) -> (f32, f32),
+) -> (Vec<String>, bool) {
+    let mut source = String::with_capacity(text.len() + usize::from(caret.is_some()) * 3);
+    let mut caret_pos = None;
+    if let Some(c_idx) = caret {
+        let clamped = c_idx.min(text.len());
+        let split_at = text
+            .char_indices()
+            .map(|(i, _)| i)
+            .find(|&i| i >= clamped)
+            .unwrap_or(text.len());
+        source.push_str(&text[..split_at]);
+        caret_pos = Some(source.len());
+        source.push('│');
+        source.push_str(&text[split_at..]);
+    } else {
+        source.push_str(text);
+    }
+
     let mut lines = Vec::new();
-    let mut line = String::new();
-    let mut width = 0.0f32;
-    let mut row = 0usize;
-    for (i, c) in text.char_indices() {
-        let w = match c {
-            'i' | 'l' | ' ' | '.' | ',' => 4.0,
-            'a'..='z' | '0'..='9' => 8.0,
-            _ if c.is_ascii() => 12.0,
-            _ => 16.0,
-        };
-        if width + w > max_line_px || c == '\n' {
-            if c == '\n' && caret == Some(i) {
-                row = lines.len();
-                line.push('│');
+    let mut caret_row = 0usize;
+    let mut offset = 0usize;
+    for raw_para in source.split('\n') {
+        let para_start = offset;
+        let para_end = para_start + raw_para.len();
+        offset = para_end + 1;
+
+        if raw_para.is_empty() {
+            if caret_pos.is_some_and(|p| p >= para_start && p <= para_end) {
+                caret_row = lines.len();
             }
-            lines.push(std::mem::take(&mut line));
-            width = 0.0;
-            if c == '\n' {
-                continue;
+            lines.push(String::new());
+            continue;
+        }
+
+        let mut rem_start = 0usize;
+        while rem_start < raw_para.len() {
+            let rem = &raw_para[rem_start..];
+            let chunk_len = if sanitize_measure(measure(Font::NoteBody, rem).0) <= max_line_dip {
+                rem.len()
+            } else {
+                let boundaries: Vec<usize> = rem.char_indices().map(|(i, _)| i).collect();
+                let mut lo = 1usize;
+                let mut hi = boundaries.len();
+                let mut best = 1usize;
+                while lo <= hi {
+                    let mid = (lo + hi) / 2;
+                    let byte_end = if mid == boundaries.len() {
+                        rem.len()
+                    } else {
+                        boundaries[mid]
+                    };
+                    if sanitize_measure(measure(Font::NoteBody, &rem[..byte_end]).0) <= max_line_dip
+                    {
+                        best = mid;
+                        lo = mid + 1;
+                    } else {
+                        hi = mid.saturating_sub(1);
+                    }
+                }
+                let max_bytes = if best == boundaries.len() {
+                    rem.len()
+                } else {
+                    boundaries[best]
+                };
+                if let Some(sp) = rem[..max_bytes].rfind(' ')
+                    && sp > 0
+                {
+                    sp + 1
+                } else {
+                    max_bytes
+                }
+            };
+            let abs_start = para_start + rem_start;
+            let abs_end = abs_start + chunk_len;
+            if caret_pos.is_some_and(|p| p >= abs_start && p < abs_end) {
+                caret_row = lines.len();
             }
+            lines.push(rem[..chunk_len].to_owned());
+            rem_start += chunk_len;
         }
-        if caret == Some(i) {
-            row = lines.len();
-            line.push('│');
+        if caret_pos.is_some_and(|p| p == para_end) {
+            caret_row = lines.len().saturating_sub(1);
         }
-        line.push(c);
-        width += w;
     }
-    if caret == Some(text.len()) {
-        row = lines.len();
-        line.push('│');
-    }
-    lines.push(line);
+
     let hidden = lines.len() > 3;
     (
         lines
             .into_iter()
-            .skip(row.saturating_sub(2))
+            .skip(caret_row.saturating_sub(2))
             .take(3)
             .collect(),
         hidden,
@@ -2752,7 +2921,7 @@ fn build_hud(
             ));
             let label_w = 40.0;
             let slider_x = r.x + pad + 24.0;
-            let slider_w = (r.right() - pad - label_w - 6.0 - slider_x).max(48.0);
+            let slider_w = (r.right() - pad - label_w - 6.0 - slider_x).max(16.0);
             scene.elements.push(elem(
                 ElementId::HudSlider,
                 BubbleAssignment::Primary,
@@ -2800,7 +2969,7 @@ fn build_hud(
             ));
             let label_w = 36.0;
             let slider_x = r.x + pad + 24.0;
-            let slider_w = (r.right() - pad - label_w - 6.0 - slider_x).max(48.0);
+            let slider_w = (r.right() - pad - label_w - 6.0 - slider_x).max(16.0);
             scene.elements.push(elem(
                 ElementId::HudSlider,
                 BubbleAssignment::Primary,
@@ -2917,35 +3086,146 @@ pub(super) fn music_completion(
     for item in &mut music.elements {
         item.bounds.y += 4.0;
     }
-    let alert_label_width = alert
-        .elements
-        .iter()
-        .find(|item| item.id == ElementId::CompletionLabel)
-        .map_or(0.0, |item| item.bounds.w);
-    for mut item in alert.elements {
-        item.bounds.y += top.h + 4.0;
-        match item.id {
-            ElementId::CompletionCheck => {
-                item.id = ElementId::FocusIndicator;
-                if matches!(completion, Completion::Alert(_)) {
-                    // Let the ring settle beside Done without sweeping through the title.
-                    item.bounds.x += 4.0 + alert_label_width;
-                }
-            }
-            ElementId::CompletionLabel => item.bounds.x -= 24.0,
-            _ => {}
+
+    let pad = shell_pad(input.skin, true);
+    let alert_y = top.h + 4.0;
+    let alert_h = alert.primary.rect.h;
+    match completion {
+        Completion::Alert(id) => {
+            let done_w = 58.0;
+            let ext_w = 64.0;
+            let ext_x = top.right() - pad - ext_w;
+            let done_x = ext_x - 6.0 - done_w;
+            let text_x = top.x + pad + 24.0;
+            let text_box_w = (done_x - 8.0 - text_x).max(24.0);
+
+            music.elements.push(emerge_in_primary(
+                elem(
+                    ElementId::CompletionCheck,
+                    BubbleAssignment::Primary,
+                    FRect::new(top.x + pad, alert_y + (alert_h - 18.0) * 0.5, 18.0, 18.0),
+                    None,
+                    "Focus complete",
+                    false,
+                    ElementKind::Symbol {
+                        symbol: Symbol::Check,
+                    },
+                ),
+                ElementId::MediaTitle,
+                width,
+                height,
+                0.0,
+                height * 0.85,
+            ));
+
+            music.elements.push(emerge_in_primary(
+                elem(
+                    ElementId::CompletionLabel,
+                    BubbleAssignment::Primary,
+                    FRect::new(text_x, alert_y, text_box_w, alert_h),
+                    None,
+                    "Focus complete",
+                    false,
+                    ElementKind::Label {
+                        text: "Focus complete".into(),
+                        font: Font::Status,
+                        center: false,
+                        muted: false,
+                    },
+                ),
+                ElementId::MediaTitle,
+                width,
+                height,
+                0.0,
+                height * 0.85,
+            ));
+
+            let done_action = Action::Timer(TimerAction::Done(id));
+            music.elements.push(with_emergence(
+                elem(
+                    ElementId::FocusActionPrimary,
+                    BubbleAssignment::Primary,
+                    FRect::new(done_x, alert_y + 7.0, done_w, 30.0),
+                    Some(done_action),
+                    action_accessible_name(done_action),
+                    true,
+                    ElementKind::Button {
+                        label: timer_caption(TimerAction::Done(id)).into(),
+                        icon: None,
+                        emphasis: ControlEmphasis::Accent,
+                        show_label: true,
+                    },
+                ),
+                ElementId::MediaPlayback,
+                0.0,
+                70.0,
+            ));
+
+            let ext_action = Action::Timer(TimerAction::Extend(id));
+            music.elements.push(with_emergence(
+                elem(
+                    ElementId::FocusActionSecondary,
+                    BubbleAssignment::Primary,
+                    FRect::new(ext_x, alert_y + 7.0, ext_w, 30.0),
+                    Some(ext_action),
+                    action_accessible_name(ext_action),
+                    true,
+                    ElementKind::Button {
+                        label: timer_caption(TimerAction::Extend(id)).into(),
+                        icon: None,
+                        emphasis: ControlEmphasis::Subtle,
+                        show_label: true,
+                    },
+                ),
+                ElementId::MediaPlayback,
+                0.0,
+                70.0,
+            ));
         }
-        if let ElementKind::Button { emphasis, .. } = &mut item.kind {
-            *emphasis = ControlEmphasis::Borderless;
+        Completion::Mark(id) => {
+            let done_w = 52.0;
+            music.elements.push(emerge_in_primary(
+                elem(
+                    ElementId::CompletionCheck,
+                    BubbleAssignment::Primary,
+                    FRect::new(top.x + pad, alert_y + (alert_h - 18.0) * 0.5, 18.0, 18.0),
+                    None,
+                    "Focus complete",
+                    false,
+                    ElementKind::Symbol {
+                        symbol: Symbol::Check,
+                    },
+                ),
+                ElementId::MediaTitle,
+                width,
+                height,
+                0.0,
+                height * 0.85,
+            ));
+
+            let done_action = Action::Timer(TimerAction::Done(id));
+            music.elements.push(emerge_in_primary(
+                elem(
+                    ElementId::FocusActionPrimary,
+                    BubbleAssignment::Primary,
+                    FRect::new(top.right() - pad - done_w, alert_y + 4.0, done_w, 24.0),
+                    Some(done_action),
+                    action_accessible_name(done_action),
+                    true,
+                    ElementKind::Button {
+                        label: timer_caption(TimerAction::Done(id)).into(),
+                        icon: None,
+                        emphasis: ControlEmphasis::Subtle,
+                        show_label: true,
+                    },
+                ),
+                ElementId::MediaPlayback,
+                width,
+                height,
+                0.0,
+                height * 0.85,
+            ));
         }
-        music.elements.push(emerge_in_primary(
-            item,
-            ElementId::FocusIndicator,
-            width,
-            height,
-            0.0,
-            height * 0.9,
-        ));
     }
     music
 }
@@ -4028,5 +4308,124 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn wave3_layout_fixes_narrow_completion_controls_and_hysteresis() {
+        let skin = Skin::default();
+        let audio = default_audio();
+        let mut details = default_details(&audio, &[]);
+        details.privacy = PrivacyStatus {
+            camera: true,
+            mic: true,
+        };
+        details.timeline = Some(MediaTimeline {
+            position_ms: 6_300_000,
+            duration_ms: 12_600_000,
+            seekable: true,
+        });
+        let media = sample_media("Night Signal", Some("Nova Vale"));
+        let art = Artwork::Placeholder;
+        let mut hyst = LayoutHysteresis::default();
+
+        // Music completion keeps CompletionCheck + CompletionLabel + Accent Done + MediaTitle.
+        let mut comp_in = make_input(View::Music(&media), &details, &skin);
+        comp_in.artwork = Some(&art);
+        let comp = music_completion(
+            &mut hyst,
+            &comp_in,
+            &media,
+            Completion::Alert(CompletionId(1)),
+            &mut mono_measure,
+        );
+        assert_scene_invariants(&comp);
+        assert!(comp.elements.iter().any(|e| e.id == ElementId::MediaTitle));
+        let check = comp
+            .elements
+            .iter()
+            .find(|e| e.id == ElementId::CompletionCheck)
+            .expect("CompletionCheck preserved");
+        let label = comp
+            .elements
+            .iter()
+            .find(|e| e.id == ElementId::CompletionLabel)
+            .expect("CompletionLabel preserved");
+        assert!(check.bounds.right() <= label.bounds.x);
+        let done = comp
+            .elements
+            .iter()
+            .find(|e| e.id == ElementId::FocusActionPrimary)
+            .unwrap();
+        assert!(matches!(
+            done.kind,
+            ElementKind::Button {
+                emphasis: ControlEmphasis::Accent,
+                ..
+            }
+        ));
+        assert!(
+            !comp
+                .elements
+                .iter()
+                .any(|e| e.id == ElementId::FocusIndicator)
+        );
+
+        // PulseMusic prevents PrivacyDot from touching MediaPlayback.
+        details.media_pulse = true;
+        let mut pulse_in = make_input(View::Music(&media), &details, &skin);
+        pulse_in.artwork = Some(&art);
+        let pulse = build_scene(&mut hyst, &pulse_in, &mut mono_measure);
+        assert_scene_invariants(&pulse);
+        let play = pulse
+            .elements
+            .iter()
+            .find(|e| e.id == ElementId::MediaPlayback)
+            .unwrap();
+        let dot0 = pulse
+            .elements
+            .iter()
+            .find(|e| e.id == ElementId::PrivacyDot(0))
+            .unwrap();
+        assert!(dot0.bounds.x >= play.bounds.right() + 4.0);
+
+        // Narrow work_width_dip <= 682 across split / controls / shelf / expanded.
+        details.media_pulse = false;
+        let timer = Countdown {
+            seconds: 1500,
+            total_seconds: 1500,
+            paused: false,
+        };
+        for hover in [HoverZone::None, HoverZone::Primary, HoverZone::Secondary] {
+            let mut narrow_split = make_input(View::MusicAndFocus(&media, timer), &details, &skin);
+            narrow_split.work_width_dip = 682.0;
+            narrow_split.hover_zone = hover;
+            narrow_split.artwork = Some(&art);
+            let scene = build_scene(&mut hyst, &narrow_split, &mut mono_measure);
+            assert_scene_invariants(&scene);
+        }
+
+        // Separate Title vs Body hysteresis fields.
+        let merged_in = make_input(View::MusicAndFocus(&media, timer), &details, &skin);
+        let _ =
+            build_music_and_focus_merged(&mut hyst, &merged_in, &media, timer, &mut mono_measure);
+        assert_eq!(hyst.last_body_title, "Night Signal");
+        assert!(hyst.body_title_width_dip > 0.0);
+
+        // build_focus reserves Paused width identically to Focus.
+        let running_focus = build_scene(
+            &mut hyst,
+            &make_input(View::Focus(timer), &details, &skin),
+            &mut mono_measure,
+        );
+        let paused_timer = Countdown {
+            paused: true,
+            ..timer
+        };
+        let paused_focus = build_scene(
+            &mut hyst,
+            &make_input(View::Focus(paused_timer), &details, &skin),
+            &mut mono_measure,
+        );
+        assert_eq!(running_focus.primary.rect.w, paused_focus.primary.rect.w);
     }
 }

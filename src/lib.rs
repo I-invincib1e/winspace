@@ -263,10 +263,18 @@ pub struct Island {
     note_editing: bool,
     caret: usize,
     pulse_until: Option<Duration>,
+    hover_delay: Option<Duration>,
+    collapse_delay: Option<Duration>,
     exited: bool,
 }
 
 impl Island {
+    /// Configure hover enter and leave collapse delays cleanly while preserving `Default` identity.
+    pub fn set_interaction_delays(&mut self, hover_delay: Duration, collapse_delay: Duration) {
+        self.hover_delay = Some(hover_delay);
+        self.collapse_delay = Some(collapse_delay);
+    }
+
     /// Opt-in duration for the real-time release check. Normal launches use 25 minutes.
     pub fn five_minute_test() -> Self {
         Self {
@@ -486,7 +494,12 @@ impl Island {
             }
             Event::Timer(action) if !self.visibility.suppressed() => self.timer.apply(now, action),
             Event::Pointer(pointer) if !self.visibility.suppressed() => {
-                self.interaction.apply(now, pointer)
+                self.interaction.apply_with(
+                    now,
+                    pointer,
+                    self.hover_delay.unwrap_or(interaction::DEFAULT_ENTER),
+                    self.collapse_delay.unwrap_or(interaction::DEFAULT_LEAVE),
+                );
             }
             Event::SelectCard(_)
             | Event::ShelfDrag(_)

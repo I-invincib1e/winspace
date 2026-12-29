@@ -3,6 +3,15 @@ use crate::skin::Skin;
 
 use super::types::{BubbleAssignment, FRect, MotionSnapshot, SdfSample, SurfaceSpec};
 
+const INTERIOR_SPAN_EPS: f32 = 1.0e-3;
+const ROW_BOUNDS_EPS: f32 = 1.0e-4;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct InteriorSpans {
+    pub primary: Option<(f32, f32)>,
+    pub secondary: Option<(f32, f32)>,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct RoundedBox {
     cx: f32,
@@ -76,6 +85,61 @@ impl RoundedBox {
             (qy - self.r, [0.0, sy])
         }
     }
+
+    /// Exact signed distance without computing or normalizing gradients.
+    #[inline]
+    fn eval_distance(self, x: f32, y: f32) -> f32 {
+        let qx = (x - self.cx).abs() - (self.hx - self.r);
+        let qy = (y - self.cy).abs() - (self.hy - self.r);
+        if qx > 0.0 && qy > 0.0 {
+            let len = (qx * qx + qy * qy).sqrt();
+            if len > 1e-6 { len - self.r } else { -self.r }
+        } else {
+            qx.max(qy) - self.r
+        }
+    }
+
+    #[inline]
+    fn raw_interior_span_x(self, y_dip: f32, min_depth: f32) -> Option<(f32, f32)> {
+        let min_depth = min_depth.max(0.0);
+        let dy = (y_dip - self.cy).abs();
+        if dy > self.hy - min_depth - INTERIOR_SPAN_EPS {
+            return None;
+        }
+        let margin_x = if dy <= self.hy - self.r {
+            min_depth + INTERIOR_SPAN_EPS
+        } else if self.r > min_depth {
+            let qy = dy - (self.hy - self.r);
+            let rem = ((self.r - min_depth).powi(2) - qy * qy).max(0.0).sqrt();
+            self.r - rem + INTERIOR_SPAN_EPS
+        } else {
+            return None;
+        };
+        if self.hx <= margin_x {
+            return None;
+        }
+        let left = self.cx - (self.hx - margin_x);
+        let right = self.cx + (self.hx - margin_x);
+        (left < right).then_some((left, right))
+    }
+
+    #[inline]
+    fn row_bounds_x(self, y_dip: f32, margin: f32) -> Option<(f32, f32)> {
+        let m = margin.max(0.0) + ROW_BOUNDS_EPS;
+        let dy = (y_dip - self.cy).abs();
+        if dy > self.hy + m {
+            return None;
+        }
+        let half_w = if dy <= self.hy - self.r {
+            self.hx + m
+        } else {
+            let qy = dy - (self.hy - self.r);
+            let outer_r = self.r + m;
+            let ext = (outer_r * outer_r - qy * qy).max(0.0).sqrt();
+            (self.hx - self.r) + ext
+        };
+        Some((self.cx - half_w, self.cx + half_w))
+    }
 }
 
 #[inline]
@@ -121,6 +185,45 @@ fn union_bulge_pad(edge_gap: f32, k: f32) -> f32 {
     } else {
         0.0
     }
+}
+
+#[inline]
+fn clamp_span_against(
+    span: (f32, f32),
+    self_cx: f32,
+    y_dip: f32,
+    other: RoundedBox,
+    k: f32,
+    min_depth: f32,
+) -> Option<(f32, f32)> {
+    let gap_clamp = (k - min_depth.max(0.0)).max(0.0) + INTERIOR_SPAN_EPS;
+    if (y_dip - other.cy).abs() >= other.hy + gap_clamp {
+        return Some(span);
+    }
+    let (mut left, mut right) = span;
+    if self_cx <= other.cx {
+        right = right.min(other.cx - other.hx - gap_clamp);
+    } else {
+        left = left.max(other.cx + other.hx + gap_clamp);
+    }
+    (left < right).then_some((left, right))
+}
+
+#[inline]
+fn union_span(a: Option<(f32, f32)>, b: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    match (a, b) {
+        (Some((al, ar)), Some((bl, br))) => Some((al.min(bl), ar.max(br))),
+        (Some(s), None) | (None, Some(s)) => Some(s),
+        (None, None) => None,
+    }
+}
+
+#[inline]
+fn intersect_span(a: Option<(f32, f32)>, b: Option<(f32, f32)>) -> Option<(f32, f32)> {
+    let ((al, ar), (bl, br)) = (a?, b?);
+    let l = al.max(bl);
+    let r = ar.min(br);
+    (l < r).then_some((l, r))
 }
 
 /// Analytical C1-continuous SDF describing single or dual-bubble liquid island geometry.
@@ -190,34 +293,78 @@ impl SdfShape {
         FRect::new(left, top, right - left, bottom - top)
     }
 
-    /// Horizontal DIP interval inside a single bubble where `eval(x, y).distance <= -min_depth`,
+    /// Returns disjoint horizontal DIP intervals inside `primary` (`primary_weight == 1.0`)
+    /// and `secondary` (`secondary_weight == 1.0`) where `eval(x, y).distance <= -min_depth`.
+    pub fn interior_spans_x(&self, y_dip: f32, min_depth: f32) -> InteriorSpans {
+        if !self.visible {
+            return InteriorSpans::default();
+        }
+        let raw_p = self.primary.raw_interior_span_x(y_dip, min_depth);
+        let Some(sec) = self.secondary else {
+            return InteriorSpans {
+                primary: raw_p,
+                secondary: None,
+            };
+        };
+        let raw_s = sec.raw_interior_span_x(y_dip, min_depth);
+        InteriorSpans {
+            primary: raw_p.and_then(|s| {
+                clamp_span_against(s, self.primary.cx, y_dip, sec, self.k, min_depth)
+            }),
+            secondary: raw_s.and_then(|s| {
+                clamp_span_against(s, sec.cx, y_dip, self.primary, self.k, min_depth)
+            }),
+        }
+    }
+
+    /// Horizontal DIP interval inside the primary bubble where `eval(x, y).distance <= -min_depth`,
     /// `primary_weight == 1.0`, and `secondary_weight == 0.0`.
     #[inline]
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn single_interior_span_x(&self, y_dip: f32, min_depth: f32) -> Option<(f32, f32)> {
+        self.interior_spans_x(y_dip, min_depth).primary
+    }
+
+    /// Signed distance only (`< 0` inside, `> 0` outside) without normalizing gradients.
+    #[inline]
+    pub fn eval_distance(&self, x_dip: f32, y_dip: f32) -> f32 {
+        if !self.visible {
+            return 1.0e6;
+        }
+        let d1 = self.primary.eval_distance(x_dip, y_dip);
+        let Some(sec) = self.secondary else {
+            return d1;
+        };
+        let d2 = sec.eval_distance(x_dip, y_dip);
+        smin_poly(d1, d2, self.k).0
+    }
+
+    /// Combined active row bounding X interval across primary/secondary/bridge for pruning.
+    pub fn active_row_x_bounds(&self, y_dip: f32, margin_dip: f32) -> Option<(f32, f32)> {
         if !self.visible {
             return None;
         }
-        let b = self.primary;
-        let dy = (y_dip - b.cy).abs();
-        if dy > b.hy - min_depth {
-            return None;
-        }
-        let margin_x = if dy <= b.hy - b.r {
-            min_depth
-        } else {
-            min_depth.max(b.r)
+        let m = margin_dip.max(0.0);
+        let span_p = self.primary.row_bounds_x(y_dip, m);
+        let Some(sec) = self.secondary else {
+            return span_p;
         };
-        if b.hx <= margin_x {
-            return None;
+        let span_s = sec.row_bounds_x(y_dip, m);
+        let combined = union_span(span_p, span_s);
+        if self.k <= 1e-5 {
+            return combined;
         }
-        let left = b.cx - (b.hx - margin_x);
-        let right = b.cx + (b.hx - margin_x);
-        // Outside the smooth union's support the primary is exact even
-        // during separation. Keep the bridge on the analytical path.
-        let right = self
-            .secondary
-            .map_or(right, |s| right.min(s.cx - s.hx - self.k));
-        (left < right).then_some((left, right))
+        // Outside either box, smin_poly(d1, d2, k) <= m requires both d1, d2 < m + k
+        // and min(d1, d2) <= m + 0.25 * k.
+        let bridge_k = intersect_span(
+            self.primary.row_bounds_x(y_dip, m + self.k),
+            sec.row_bounds_x(y_dip, m + self.k),
+        );
+        let bridge_q = union_span(
+            self.primary.row_bounds_x(y_dip, m + 0.25 * self.k),
+            sec.row_bounds_x(y_dip, m + 0.25 * self.k),
+        );
+        union_span(combined, intersect_span(bridge_k, bridge_q))
     }
 
     pub fn eval(&self, x_dip: f32, y_dip: f32) -> SdfSample {
@@ -539,6 +686,195 @@ mod tests {
                         "point ({x}, {y}) inside SDF escaped bounding_dip {bounds:?}"
                     );
                 }
+            }
+        }
+    }
+
+    fn verify_interior_spans_for_shape(shape: &SdfShape, min_depth: f32, label: &str) {
+        let bounds = shape.bounding_dip(2.0);
+        let steps_y = 60;
+        for iy in 0..=steps_y {
+            let y = bounds.y - 1.0 + (bounds.h + 2.0) * (iy as f32 / steps_y as f32);
+            let spans = shape.interior_spans_x(y, min_depth);
+            assert_eq!(shape.single_interior_span_x(y, min_depth), spans.primary);
+
+            let check_span = |span: Option<(f32, f32)>, expect_primary: bool| {
+                let Some((x0, x1)) = span else {
+                    return;
+                };
+                assert!(x0 < x1, "{label}: empty span ({x0}, {x1}) at y={y}");
+                for i in 0..=16 {
+                    let t = i as f32 / 16.0;
+                    let x = x0 + (x1 - x0) * t;
+                    let s = shape.eval(x, y);
+                    let d = shape.eval_distance(x, y);
+                    assert_eq!(
+                        d.to_bits(),
+                        s.distance.to_bits(),
+                        "{label}: eval_distance not bit-exact at ({x}, {y})"
+                    );
+                    assert!(
+                        s.distance <= -min_depth,
+                        "{label}: span ({x0}, {x1}) violated depth <= -{min_depth} at ({x}, {y}): d={}",
+                        s.distance
+                    );
+                    if expect_primary {
+                        assert_eq!(
+                            s.primary_weight, 1.0,
+                            "{label}: primary_weight != 1.0 at ({x}, {y}): {}",
+                            s.primary_weight
+                        );
+                        assert_eq!(s.secondary_weight, 0.0);
+                    } else {
+                        assert_eq!(
+                            s.secondary_weight, 1.0,
+                            "{label}: secondary_weight != 1.0 at ({x}, {y}): {}",
+                            s.secondary_weight
+                        );
+                        assert_eq!(s.primary_weight, 0.0);
+                    }
+                }
+            };
+            check_span(spans.primary, true);
+            check_span(spans.secondary, false);
+        }
+    }
+
+    #[test]
+    fn interior_spans_x_matches_eval_bit_exact_and_covers_curved_corners_and_both_bubbles() {
+        let mut skin = Skin::default();
+        skin.geometry.corner_curvature = 1.0;
+
+        // 1. Single rounded pill: circle-chord corner rows must exceed square corner clamp.
+        let pill = SurfaceSpec {
+            rect: FRect::new(-90.0, 0.0, 180.0, 36.0),
+            corner_radius: 18.0,
+        };
+        let single = SdfShape::from_snapshot(&snapshot_with(pill, None, 0.0, 0.65), &skin);
+        verify_interior_spans_for_shape(&single, 5.25, "single-pill-5.25");
+        verify_interior_spans_for_shape(&single, 1.5, "single-pill-1.5");
+        let corner_row = single.interior_spans_x(8.0, 5.25).primary.unwrap();
+        let square_only_width = 2.0 * (90.0 - 18.0);
+        assert!(
+            corner_row.1 - corner_row.0 > square_only_width + 10.0,
+            "circle-chord corner span should expand width past square cap: {corner_row:?}"
+        );
+
+        // 2. Sharp-cornered pill (b.r = 0 < min_depth).
+        let mut sharp_skin = skin.clone();
+        sharp_skin.geometry.corner_curvature = 0.0;
+        let sharp = SdfShape::from_snapshot(&snapshot_with(pill, None, 0.0, 0.65), &sharp_skin);
+        verify_interior_spans_for_shape(&sharp, 5.25, "sharp-pill-5.25");
+
+        // 3. Split dual bubbles (left-of-right) with k == 0, k <= min_depth, and k > min_depth.
+        let primary = SurfaceSpec {
+            rect: FRect::new(-100.0, 0.0, 120.0, 36.0),
+            corner_radius: 18.0,
+        };
+        let secondary = SurfaceSpec {
+            rect: FRect::new(30.0, 0.0, 80.0, 36.0),
+            corner_radius: 18.0,
+        };
+        for &(sep, tension, min_depth) in &[
+            (1.0, 0.75, 5.25),
+            (0.75, 0.65, 5.25),
+            (0.45, 0.85, 5.25),
+            (0.45, 0.85, 1.5),
+            (0.0, 0.75, 5.25),
+        ] {
+            let shape = SdfShape::from_snapshot(
+                &snapshot_with(primary, Some(secondary), sep, tension),
+                &skin,
+            );
+            verify_interior_spans_for_shape(
+                &shape,
+                min_depth,
+                &format!("dual-sep={sep}-depth={min_depth}"),
+            );
+            let center_spans = shape.interior_spans_x(18.0, min_depth);
+            assert!(center_spans.primary.is_some());
+            assert!(center_spans.secondary.is_some());
+        }
+
+        // 4. Symmetric reversed ordering (primary to the right of secondary).
+        let rev =
+            SdfShape::from_snapshot(&snapshot_with(secondary, Some(primary), 0.45, 0.85), &skin);
+        verify_interior_spans_for_shape(&rev, 5.25, "reversed-dual-5.25");
+        let rev_center = rev.interior_spans_x(18.0, 5.25);
+        assert!(rev_center.primary.is_some());
+        assert!(rev_center.secondary.is_some());
+
+        // 5. Tall secondary overlapping vertically below primary: below primary + gap_clamp,
+        //    secondary spans run unobstructed across the full secondary width.
+        let tall_sec = SurfaceSpec {
+            rect: FRect::new(30.0, 0.0, 120.0, 90.0),
+            corner_radius: 24.0,
+        };
+        let unequal =
+            SdfShape::from_snapshot(&snapshot_with(primary, Some(tall_sec), 0.45, 0.85), &skin);
+        verify_interior_spans_for_shape(&unequal, 5.25, "unequal-tall-sec");
+        assert!(unequal.interior_spans_x(70.0, 5.25).primary.is_none());
+        assert!(unequal.interior_spans_x(70.0, 5.25).secondary.is_some());
+    }
+
+    #[test]
+    fn eval_distance_and_active_row_x_bounds_cover_every_surface_and_bridge_point() {
+        let mut skin = Skin::default();
+        skin.geometry.corner_curvature = 1.0;
+
+        let hidden = SdfShape::from_snapshot(
+            &MotionSnapshot {
+                visible: false,
+                ..snapshot_with(SurfaceSpec::default(), None, 0.0, 0.65)
+            },
+            &skin,
+        );
+        assert_eq!(hidden.eval_distance(0.0, 0.0), 1.0e6);
+        assert_eq!(hidden.active_row_x_bounds(0.0, 4.0), None);
+        assert_eq!(hidden.interior_spans_x(0.0, 1.5), InteriorSpans::default());
+
+        let primary = SurfaceSpec {
+            rect: FRect::new(-100.0, 0.0, 120.0, 36.0),
+            corner_radius: 18.0,
+        };
+        let tall_sec = SurfaceSpec {
+            rect: FRect::new(28.0, 0.0, 110.0, 90.0),
+            corner_radius: 24.0,
+        };
+        for &(sep, margin) in &[(0.45, 0.0), (0.45, 2.0), (0.45, 8.0), (1.0, 2.0)] {
+            let shape =
+                SdfShape::from_snapshot(&snapshot_with(primary, Some(tall_sec), sep, 0.85), &skin);
+            let bbox = shape.bounding_dip(margin + 4.0);
+            for iy in 0..=110 {
+                let y = -12.0 + iy as f32;
+                let row_bounds = shape.active_row_x_bounds(y, margin);
+                for ix in -120..=155 {
+                    let x = ix as f32;
+                    let sample = shape.eval(x, y);
+                    let dist = shape.eval_distance(x, y);
+                    assert_eq!(dist.to_bits(), sample.distance.to_bits());
+                    if dist <= margin {
+                        let (rx0, rx1) = row_bounds.unwrap_or_else(|| {
+                            panic!(
+                                "sep={sep} margin={margin}: missing row_bounds at ({x}, {y}) dist={dist}"
+                            )
+                        });
+                        assert!(
+                            x >= rx0 && x <= rx1,
+                            "sep={sep} margin={margin}: point ({x}, {y}) dist={dist} outside ({rx0}, {rx1})"
+                        );
+                    }
+                }
+                let _ = bbox;
+            }
+            assert_eq!(shape.active_row_x_bounds(-25.0, margin), None);
+            assert_eq!(shape.active_row_x_bounds(110.0, margin), None);
+            if sep >= 0.99 {
+                let low_row = shape.active_row_x_bounds(75.0, 2.0).unwrap();
+                assert!(
+                    low_row.0 >= 25.0,
+                    "row below short primary should tightly bound tall secondary: {low_row:?}"
+                );
             }
         }
     }

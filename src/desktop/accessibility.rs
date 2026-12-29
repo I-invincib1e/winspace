@@ -54,6 +54,7 @@ struct State {
     last_id: i32,
     bounds: UiaRect,
     items: Vec<Item>,
+    scratch: Vec<Item>,
     focus: Option<i32>,
     name: String,
 }
@@ -82,6 +83,7 @@ impl Tree {
         let mut state = self.0.lock().unwrap();
         state.window = 0;
         state.items.clear();
+        state.scratch.clear();
         state.focus = None;
         state.name.clear();
     }
@@ -210,7 +212,8 @@ impl Tree {
         if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
             return;
         }
-        let mut state = self.0.lock().unwrap();
+        let mut guard = self.0.lock().unwrap();
+        let state = &mut *guard;
         state.window = hwnd as isize;
         state.bounds = UiaRect {
             left: rect.left.into(),
@@ -219,13 +222,15 @@ impl Tree {
             height: (rect.bottom - rect.top).into(),
         };
         state.name = name;
-        let previous = std::mem::take(&mut state.items);
+        std::mem::swap(&mut state.items, &mut state.scratch);
+        state.items.clear();
         let mut focused = None;
         for (index, (button, bounds)) in buttons.iter().enumerate() {
             if bounds.left >= bounds.right || bounds.top >= bounds.bottom {
                 continue;
             }
-            let id = previous
+            let id = state
+                .scratch
                 .iter()
                 .find(|item| {
                     item.button.action == button.action
@@ -254,13 +259,14 @@ impl Tree {
             });
         }
         state.generation = generation;
-        let changed = previous
+        let changed = state
+            .scratch
             .iter()
             .map(|i| i.id)
             .ne(state.items.iter().map(|i| i.id));
         let moved = state.focus != focused;
         state.focus = focused;
-        drop(state);
+        drop(guard);
         // Providers can be called synchronously while raising events. Never
         // hold the tree lock or the window's RefCell borrow across UIA calls.
         unsafe {

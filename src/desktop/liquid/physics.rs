@@ -249,11 +249,19 @@ impl ElementTrack {
         (k, c, 1.0, thresh)
     }
 
-    fn opacity_spring_params(skin: &Skin, retiring: bool) -> (f64, f64) {
+    fn opacity_spring_params(skin: &Skin, retiring: bool, id: ElementId) -> (f64, f64) {
         let base_ratio =
             f64::from(skin.motion_physics.stiffness) / f64::from(skin.motion_physics.mass.max(0.2));
         let skin_scale = (base_ratio / 320.0).clamp(0.4, 2.5);
-        let k = if retiring { 1350.0 } else { 460.0 } * skin_scale;
+        let k = if retiring {
+            if id == ElementId::MediaWaveform {
+                4000.0
+            } else {
+                1350.0
+            }
+        } else {
+            460.0
+        } * skin_scale;
         let c = 2.04 * k.sqrt();
         (k, c)
     }
@@ -283,7 +291,7 @@ impl ElementTrack {
         contracting: bool,
     ) -> Self {
         let (bk, bc, bm, bthresh) = Self::bounds_spring_params(skin, contracting);
-        let (ok, oc) = Self::opacity_spring_params(skin, false);
+        let (ok, oc) = Self::opacity_spring_params(skin, false, element.id);
         let (sk, sc) = Self::scale_spring_params(skin);
         let (pk, pc) = Self::press_spring_params(pressed);
 
@@ -324,7 +332,7 @@ impl ElementTrack {
         contracting: bool,
     ) {
         let (bk, bc, bm, bthresh) = Self::bounds_spring_params(skin, contracting);
-        let (ok, oc) = Self::opacity_spring_params(skin, false);
+        let (ok, oc) = Self::opacity_spring_params(skin, false, element.id);
         let (sk, sc) = Self::scale_spring_params(skin);
         let (pk, pc) = Self::press_spring_params(pressed);
 
@@ -352,7 +360,7 @@ impl ElementTrack {
 
     fn mark_retiring(&mut self, anchor_bounds: Option<FRect>, skin: &Skin) {
         let (bk, bc, bm, bthresh) = Self::bounds_spring_params(skin, true);
-        let (ok, oc) = Self::opacity_spring_params(skin, true);
+        let (ok, oc) = Self::opacity_spring_params(skin, true, self.element.id);
         let (sk, sc) = Self::scale_spring_params(skin);
         let (pk, pc) = Self::press_spring_params(false);
 
@@ -419,9 +427,24 @@ impl ElementTrack {
         if !self.emerged {
             if current_ready {
                 self.emerged = true;
+                if matches!(
+                    self.element.id,
+                    ElementId::FocusActionPrimary | ElementId::FocusActionSecondary
+                ) && self.element.min_shell_height > 0.0
+                    && f64::from(self.element.bounds.y) >= 16.0
+                    && self.opacity.value <= f64::from(RETIRE_OPACITY_CUTOFF)
+                    && (self.y.value - f64::from(self.element.bounds.y)).abs() < 2.0
+                {
+                    // Start a gentle downward emergence glide once completion room exists
+                    // rather than finishing the swap entrance invisibly at opacity 0.
+                    self.y
+                        .snap(f64::from((self.element.bounds.y - 10.0).max(4.0)));
+                }
                 self.opacity.set_target(1.0);
-            } else {
+            } else if self.opacity.value <= f64::from(RETIRE_OPACITY_CUTOFF) {
                 self.opacity.snap(0.0);
+            } else {
+                self.opacity.set_target(0.0);
             }
         } else if !target_ready && !current_ready {
             self.emerged = false;
@@ -481,6 +504,29 @@ impl ElementTrack {
             retiring: self.retiring,
         }
     }
+}
+
+#[inline]
+fn has_outgoing_text(tracks: &[ElementTrack]) -> bool {
+    tracks.iter().any(|t| {
+        t.retiring
+            && t.opacity.value > 0.06
+            && matches!(t.element.id, ElementId::DormantTime | ElementId::MediaTitle)
+    })
+}
+
+#[inline]
+fn blocked_by_outgoing_text(track: &ElementTrack, outgoing_text: bool) -> bool {
+    outgoing_text
+        && !track.retiring
+        && !track.emerged
+        && matches!(
+            track.element.id,
+            ElementId::DormantTime
+                | ElementId::DormantMark
+                | ElementId::MediaTitle
+                | ElementId::MediaWaveform
+        )
 }
 
 /// Frame-rate-independent physics engine and shared-element reconciler for `--liquid`.
@@ -629,16 +675,67 @@ impl PhysicsEngine {
         (base_k * scale, base_c * scale.sqrt(), mass, thresh)
     }
 
+    #[inline]
+    fn skin_motion_scale(skin: &Skin) -> f64 {
+        let base_ratio =
+            f64::from(skin.motion_physics.stiffness) / f64::from(skin.motion_physics.mass.max(0.2));
+        (base_ratio / 320.0).clamp(0.02, 16.0)
+    }
+
     fn compute_dt(&mut self, now_ms: f64) -> f64 {
         if !now_ms.is_finite() {
             return 0.0;
         }
-        let dt = match self.last_time_ms {
-            Some(prev) => ((now_ms - prev) / 1000.0).clamp(0.0, MAX_DT_SECS),
-            None => 0.0,
+        match self.last_time_ms {
+            Some(prev) if now_ms < prev => 0.0,
+            Some(prev) => {
+                self.last_time_ms = Some(now_ms);
+                ((now_ms - prev) / 1000.0).clamp(0.0, MAX_DT_SECS)
+            }
+            None => {
+                self.last_time_ms = Some(now_ms);
+                0.0
+            }
+        }
+    }
+
+    fn update_secondary_merge_target(&mut self, skin: &Skin) {
+        let Some(sec) = &mut self.secondary else {
+            return;
         };
-        self.last_time_ms = Some(now_ms);
-        dt
+        let cur_p = self.primary.to_spec();
+        let merge_h = cur_p.rect.h.min(self.target_primary.rect.h).max(0.0);
+        let merge_w = merge_h.min(cur_p.rect.w).max(0.0);
+        let merge_r = cur_p
+            .corner_radius
+            .min(merge_h * 0.5)
+            .min(merge_w * 0.5)
+            .max(0.0);
+        let merge_spec = SurfaceSpec {
+            rect: FRect::new(cur_p.rect.right() - merge_w, cur_p.rect.y, merge_w, merge_h),
+            corner_radius: merge_r,
+        };
+        let (sk, sc, sm, sthresh) = Self::secondary_spring_params(skin);
+        sec.x.set_params(sk, sc, sm, sthresh);
+        sec.y.set_params(sk, sc, sm, sthresh);
+        let is_tall_or_wide =
+            sec.h.value > f64::from(merge_h) + 0.5 || sec.w.value > f64::from(merge_w) + 0.5;
+        if is_tall_or_wide {
+            let ck = 1800.0 * Self::skin_motion_scale(skin);
+            let cc = 2.08 * ck.sqrt();
+            sec.w.set_params(ck, cc, 1.0, sthresh);
+            sec.h.set_params(ck, cc, 1.0, sthresh);
+            sec.radius.set_params(ck, cc, 1.0, sthresh);
+        } else {
+            sec.w.set_params(sk, sc, sm, sthresh);
+            sec.h.set_params(sk, sc, sm, sthresh);
+            sec.radius.set_params(sk, sc, sm, sthresh);
+        }
+        sec.x.set_target(f64::from(merge_spec.rect.x));
+        sec.y.set_target(f64::from(merge_spec.rect.y));
+        sec.w.set_target(f64::from(merge_spec.rect.w));
+        sec.h.set_target(f64::from(merge_spec.rect.h));
+        sec.radius.set_target(f64::from(merge_spec.corner_radius));
     }
 
     fn current_shell_size_for(&self, bubble: BubbleAssignment) -> (f64, f64) {
@@ -683,14 +780,26 @@ impl PhysicsEngine {
         }
         if dt > 0.0 {
             self.primary.step(dt);
+            if self.secondary_merging {
+                self.update_secondary_merge_target(skin);
+            }
             if let Some(sec) = &mut self.secondary {
                 sec.step(dt);
             }
             self.bubble_separation.step(dt);
-            if self.secondary_merging
-                && (self.bubble_separation.is_settled()
-                    || self.bubble_separation.value <= MERGE_SEPARATION_CUTOFF)
-            {
+            let sep_done = self.bubble_separation.is_settled()
+                || self.bubble_separation.value <= MERGE_SEPARATION_CUTOFF;
+            let sec_done = self.secondary.as_ref().is_none_or(|sec| {
+                let p = self.primary.to_spec();
+                let s = sec.to_spec();
+                let corner_inset = (p.corner_radius - s.corner_radius).max(0.0);
+                let inside_primary = s.rect.x >= p.rect.x + corner_inset - 0.25
+                    && s.rect.right() <= p.rect.right() - corner_inset + 0.25
+                    && s.rect.y >= p.rect.y - 0.25
+                    && s.rect.bottom() <= p.rect.bottom() + 0.25;
+                sec.is_settled() || inside_primary
+            });
+            if self.secondary_merging && sep_done && sec_done {
                 self.secondary = None;
                 self.secondary_merging = false;
                 self.bubble_separation.snap(0.0);
@@ -723,27 +832,13 @@ impl PhysicsEngine {
             let sec_cur = self.current_shell_size_for(BubbleAssignment::Secondary);
             let sec_tgt = self.target_shell_size_for(BubbleAssignment::Secondary);
 
-            let outgoing_text = self.tracks.iter().any(|t| {
-                t.retiring
-                    && t.opacity.value > 0.06
-                    && matches!(t.element.id, ElementId::DormantTime | ElementId::MediaTitle)
-            });
+            let outgoing_text = has_outgoing_text(&self.tracks);
             for track in &mut self.tracks {
                 let (cur, tgt) = match track.element.bubble {
                     BubbleAssignment::Primary => (primary_cur, primary_tgt),
                     BubbleAssignment::Secondary => (sec_cur, sec_tgt),
                 };
-                if !outgoing_text
-                    || track.retiring
-                    || track.emerged
-                    || !matches!(
-                        track.element.id,
-                        ElementId::DormantTime
-                            | ElementId::DormantMark
-                            | ElementId::MediaTitle
-                            | ElementId::MediaWaveform
-                    )
-                {
+                if !blocked_by_outgoing_text(track, outgoing_text) {
                     track.update_space_gate(cur, tgt, false);
                 }
                 track.step(dt);
@@ -813,6 +908,108 @@ impl PhysicsEngine {
             };
             track.snap_all();
             track.update_space_gate(cur, tgt, true);
+        }
+    }
+
+    fn update_pointer_channels(&mut self, pointer: PointerState, skin: &Skin) -> (f64, f64) {
+        let hover_target = if self.target_visible
+            && (pointer.hover_zone != HoverZone::None || pointer.hot.is_some())
+        {
+            1.0
+        } else {
+            0.0
+        };
+        self.hover_ack.set_target(hover_target);
+
+        let prox_target = if self.target_visible {
+            (f64::from(pointer.proximity.clamp(0.0, 1.0))
+                * f64::from(skin.interaction.proximity_response.clamp(0.0, 1.0)))
+            .clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.proximity_glow.set_target(prox_target);
+
+        let highlight_target = if self.target_visible {
+            (f64::from(skin.material.edge_highlight.clamp(0.0, 1.0))
+                * (1.0 + 0.18 * hover_target + 0.10 * prox_target))
+                .clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.highlight_intensity.set_target(highlight_target);
+
+        let primary_contracting = f64::from(self.target_primary.rect.w.max(0.0))
+            * f64::from(self.target_primary.rect.h.max(0.0))
+            + 100.0
+            < (self.primary.w.value * self.primary.h.value).max(0.0);
+        let (bk, bc, _bm, _bthresh) = ElementTrack::bounds_spring_params(skin, primary_contracting);
+
+        let (ox_target, oy_target) = if self.target_visible
+            && pointer.inside_canvas
+            && pointer.hover_zone != HoverZone::None
+        {
+            let focus_rect = match pointer.hover_zone {
+                HoverZone::Secondary => self
+                    .target_secondary
+                    .map_or(self.target_primary.rect, |s| s.rect),
+                _ => self.target_primary.rect,
+            };
+            let dx = f64::from(pointer.scene_pos[0] - focus_rect.cx()) * 0.015;
+            let dy = f64::from(pointer.scene_pos[1] - focus_rect.cy()) * 0.015;
+            (dx.clamp(-1.5, 1.5), dy.clamp(-1.5, 1.5))
+        } else {
+            (0.0, 0.0)
+        };
+        self.content_offset_x
+            .set_params(bk, bc, 1.0, OFFSET_SETTLE_THRESHOLD);
+        self.content_offset_y
+            .set_params(bk, bc, 1.0, OFFSET_SETTLE_THRESHOLD);
+        self.content_offset_x.set_target(ox_target);
+        self.content_offset_y.set_target(oy_target);
+        (bk, bc)
+    }
+
+    /// Updates pointer optical/hover/press spring targets without running `reconcile_elements`.
+    pub fn sync_pointer_only(
+        &mut self,
+        pointer: PointerState,
+        skin: &Skin,
+        reduced: bool,
+        now_ms: f64,
+    ) {
+        let eff_reduced = Self::effective_reduced(skin, reduced);
+        let dt = self.compute_dt(now_ms);
+        if dt > 0.0 {
+            self.advance(dt, skin, reduced);
+        }
+
+        if !self.target_visible && !self.visible {
+            self.hover_ack.snap(0.0);
+            self.proximity_glow.snap(0.0);
+            self.content_offset_x.snap(0.0);
+            self.content_offset_y.snap(0.0);
+            return;
+        }
+
+        self.update_pointer_channels(pointer, skin);
+
+        for track in &mut self.tracks {
+            if track.retiring {
+                continue;
+            }
+            let pressed = track.element.enabled && pointer.pressed == Some(track.element.id);
+            let (pk, pc) = ElementTrack::press_spring_params(pressed);
+            track
+                .press_compression
+                .set_params(pk, pc, 1.0, NORM_SETTLE_THRESHOLD);
+            track
+                .press_compression
+                .set_target(if pressed { 1.0 } else { 0.0 });
+        }
+
+        if eff_reduced {
+            self.snap_all();
         }
     }
 
@@ -889,13 +1086,18 @@ impl PhysicsEngine {
 
         // Secondary bubble split/merge target.
         let (sk, sc, sm, sthresh) = Self::secondary_spring_params(skin);
+        let skin_scale = Self::skin_motion_scale(skin);
         self.target_secondary = if scene.visible { scene.secondary } else { None };
         match self.target_secondary {
             Some(sec_spec) => {
                 self.secondary_merging = false;
-                // ~320-480 ms separation
-                self.bubble_separation
-                    .set_params(160.0, 24.0, 1.0, NORM_SETTLE_THRESHOLD);
+                // ~320-480 ms separation scaled with skin motion physics
+                self.bubble_separation.set_params(
+                    160.0 * skin_scale,
+                    24.0 * skin_scale.sqrt(),
+                    1.0,
+                    NORM_SETTLE_THRESHOLD,
+                );
                 self.bubble_separation.set_target(1.0);
                 if let Some(sec) = &mut self.secondary {
                     sec.set_target(sec_spec, sk, sc, sm, sthresh);
@@ -930,23 +1132,17 @@ impl PhysicsEngine {
                 }
             }
             None => {
-                if let Some(sec) = &mut self.secondary {
+                if self.secondary.is_some() {
                     self.secondary_merging = true;
-                    // ~280-420 ms merge
-                    self.bubble_separation
-                        .set_params(200.0, 26.8, 1.0, NORM_SETTLE_THRESHOLD);
+                    // ~280-420 ms merge scaled with skin motion physics
+                    self.bubble_separation.set_params(
+                        200.0 * skin_scale,
+                        26.8 * skin_scale.sqrt(),
+                        1.0,
+                        NORM_SETTLE_THRESHOLD,
+                    );
                     self.bubble_separation.set_target(0.0);
-                    let merge_w = scene.primary.rect.h.min(scene.primary.rect.w).max(0.0);
-                    let merge_spec = SurfaceSpec {
-                        rect: FRect::new(
-                            scene.primary.rect.right() - merge_w,
-                            scene.primary.rect.y,
-                            merge_w,
-                            scene.primary.rect.h,
-                        ),
-                        corner_radius: scene.primary.corner_radius,
-                    };
-                    sec.set_target(merge_spec, sk, sc, sm, sthresh);
+                    self.update_secondary_merge_target(skin);
                 } else {
                     self.secondary_merging = false;
                     self.bubble_separation.snap(0.0);
@@ -958,31 +1154,7 @@ impl PhysicsEngine {
         self.base_surface_tension = f64::from(skin.geometry.surface_tension).clamp(0.0, 1.0);
         self.update_surface_tension_target();
 
-        let hover_target =
-            if scene.visible && (pointer.hover_zone != HoverZone::None || pointer.hot.is_some()) {
-                1.0
-            } else {
-                0.0
-            };
-        self.hover_ack.set_target(hover_target);
-
-        let prox_target = if scene.visible {
-            (f64::from(pointer.proximity.clamp(0.0, 1.0))
-                * f64::from(skin.interaction.proximity_response.clamp(0.0, 1.0)))
-            .clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        self.proximity_glow.set_target(prox_target);
-
-        let highlight_target = if scene.visible {
-            (f64::from(skin.material.edge_highlight.clamp(0.0, 1.0))
-                * (1.0 + 0.18 * hover_target + 0.10 * prox_target))
-                .clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        self.highlight_intensity.set_target(highlight_target);
+        let (bk, bc) = self.update_pointer_channels(pointer, skin);
 
         let blur_target = if !scene.visible {
             0.0
@@ -1017,11 +1189,7 @@ impl PhysicsEngine {
         } else {
             (0.0, None)
         };
-        let primary_contracting = f64::from(scene.primary.rect.w.max(0.0))
-            * f64::from(scene.primary.rect.h.max(0.0))
-            + 100.0
-            < (self.primary.w.value * self.primary.h.value).max(0.0);
-        let (bk, bc, _bm, bthresh) = ElementTrack::bounds_spring_params(skin, primary_contracting);
+        let bthresh = f64::from(skin.motion_physics.settle_threshold).max(0.01);
         self.artwork_size.set_params(bk, bc, 1.0, bthresh);
         self.artwork_size.set_target(art_size_target);
 
@@ -1039,9 +1207,16 @@ impl PhysicsEngine {
                 self.current_artwork = Some(next_art.clone());
                 self.artwork_swap.snap(1.0);
             }
-            (_, None) => {
-                self.previous_artwork = None;
+            (Some(old_art), None) => {
+                if self.ambient_weight.value > NORM_SETTLE_THRESHOLD {
+                    self.previous_artwork = Some(old_art.clone());
+                } else {
+                    self.previous_artwork = None;
+                }
                 self.current_artwork = None;
+                self.artwork_swap.snap(1.0);
+            }
+            (None, None) => {
                 self.artwork_swap.snap(1.0);
             }
             _ => {}
@@ -1073,25 +1248,6 @@ impl PhysicsEngine {
 
         self.content_opacity
             .set_target(if scene.visible { 1.0 } else { 0.0 });
-
-        let (ox_target, oy_target) =
-            if scene.visible && pointer.inside_canvas && pointer.hover_zone != HoverZone::None {
-                let focus_rect = match pointer.hover_zone {
-                    HoverZone::Secondary => scene.secondary.map_or(scene.primary.rect, |s| s.rect),
-                    _ => scene.primary.rect,
-                };
-                let dx = f64::from(pointer.scene_pos[0] - focus_rect.cx()) * 0.015;
-                let dy = f64::from(pointer.scene_pos[1] - focus_rect.cy()) * 0.015;
-                (dx.clamp(-1.5, 1.5), dy.clamp(-1.5, 1.5))
-            } else {
-                (0.0, 0.0)
-            };
-        self.content_offset_x
-            .set_params(bk, bc, 1.0, OFFSET_SETTLE_THRESHOLD);
-        self.content_offset_y
-            .set_params(bk, bc, 1.0, OFFSET_SETTLE_THRESHOLD);
-        self.content_offset_x.set_target(ox_target);
-        self.content_offset_y.set_target(oy_target);
 
         self.drop_receptive
             .set_target(if scene.visible && scene.drop_receptive {
@@ -1174,6 +1330,7 @@ impl PhysicsEngine {
             primary_tgt.0 * primary_tgt.1 + 100.0 < primary_cur.0 * primary_cur.1;
         let sec_contracting = sec_tgt.0 * sec_tgt.1 + 100.0 < sec_cur.0 * sec_cur.1;
 
+        let outgoing_text = has_outgoing_text(&retiring_candidates);
         let mut seen_ids: Vec<ElementId> = Vec::with_capacity(scene.elements.len());
         let mut active_tracks: Vec<ElementTrack> = Vec::with_capacity(scene.elements.len());
 
@@ -1191,21 +1348,61 @@ impl PhysicsEngine {
             let mut track = if let Some(idx) = reusable.iter().position(|t| t.element.id == elem.id)
             {
                 let mut existing = reusable.swap_remove(idx);
+                let cross_bubble_action_swap = existing.element.bubble != elem.bubble
+                    && existing.element.action != elem.action;
                 existing.update_target(elem.clone(), skin, pressed, contracting);
+                if cross_bubble_action_swap {
+                    // Re-anchor cleanly inside the target bubble instead of flying an unrelated
+                    // Secondary control (e.g. Cancel) across the empty gap as Primary (+5 min),
+                    // while giving a modest vertical glide inside Primary as it opens.
+                    existing.emerged = false;
+                    existing.opacity.snap(0.0);
+                    existing.scale.snap(EMERGE_INITIAL_SCALE);
+                    existing.x.snap(f64::from(elem.bounds.x));
+                    existing.y.snap(f64::from((elem.bounds.y - 14.0).max(4.0)));
+                    existing.w.snap(f64::from(elem.bounds.w));
+                    existing.h.snap(f64::from(elem.bounds.h));
+                }
                 existing
             } else if let Some(idx) = retiring_candidates
                 .iter()
                 .position(|t| t.element.id == elem.id)
             {
-                // Resurrect retiring track seamlessly without duplication.
+                // Resurrect retiring track seamlessly without duplication or mid-fade opacity snap.
                 let mut existing = retiring_candidates.swap_remove(idx);
+                let had_visible_presence = existing.opacity.value
+                    > f64::from(RETIRE_OPACITY_CUTOFF)
+                    && existing.w.value > 0.05
+                    && existing.h.value > 0.05;
                 existing.update_target(elem.clone(), skin, pressed, contracting);
+                if had_visible_presence {
+                    existing.emerged = true;
+                }
                 existing
             } else {
                 // A new label must never expand from another label's glyph box.
-                // Keep its measured extent and use only a small spatial lead-in.
+                // Keep its measured extent and use only a small spatial lead-in, except inside an
+                // emerging secondary droplet where new content shares the droplet's live frame.
                 let mut start_bounds = elem.bounds;
-                if let Some(anchor) = elem.anchor.and_then(lookup_existing) {
+                if elem.bubble == BubbleAssignment::Secondary
+                    && let (Some(sec), Some(sec_target)) = (&self.secondary, self.target_secondary)
+                {
+                    let sec_cur_rect = sec.to_spec().rect;
+                    let dy = elem.bounds.y - sec_target.rect.y;
+                    let mut sx = sec_cur_rect.x + (elem.bounds.x - sec_target.rect.x);
+                    if elem.bounds.w <= sec_cur_rect.w {
+                        sx = sx.clamp(sec_cur_rect.x, sec_cur_rect.right() - elem.bounds.w);
+                    } else {
+                        sx = sec_cur_rect.cx() - elem.bounds.w * 0.5;
+                    }
+                    let mut sy = sec_cur_rect.y + dy;
+                    if elem.bounds.h <= sec_cur_rect.h {
+                        sy = sy.clamp(sec_cur_rect.y, sec_cur_rect.bottom() - elem.bounds.h);
+                    } else {
+                        sy = sec_cur_rect.cy() - elem.bounds.h * 0.5;
+                    }
+                    start_bounds = FRect::new(sx, sy, elem.bounds.w, elem.bounds.h);
+                } else if let Some(anchor) = elem.anchor.and_then(lookup_existing) {
                     start_bounds.x += (anchor.cx() - elem.bounds.cx()).clamp(-5.0, 5.0);
                     start_bounds.y += (anchor.cy() - elem.bounds.cy()).clamp(-4.0, 4.0);
                 }
@@ -1219,7 +1416,7 @@ impl PhysicsEngine {
                     axis.set_params(k, c, m, eps);
                 }
             }
-            if track.emerged {
+            if !blocked_by_outgoing_text(&track, outgoing_text) {
                 let (cur, tgt) = match track.element.bubble {
                     BubbleAssignment::Primary => (primary_cur, primary_tgt),
                     BubbleAssignment::Secondary => (sec_cur, sec_tgt),
@@ -1237,38 +1434,69 @@ impl PhysicsEngine {
         self.tracks.extend(active_tracks);
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn step(&mut self, now_ms: f64, skin: &Skin, reduced: bool) -> MotionSnapshot {
         let dt = self.compute_dt(now_ms);
         self.advance(dt, skin, reduced);
         self.snapshot()
     }
 
-    pub fn snapshot(&self) -> MotionSnapshot {
-        MotionSnapshot {
-            visible: self.visible,
-            primary: self.primary.to_spec(),
-            secondary: self.secondary.as_ref().map(SurfaceSprings::to_spec),
-            bubble_separation: (self.bubble_separation.value as f32).clamp(0.0, 1.0),
-            surface_tension: (self.surface_tension.value as f32).clamp(0.0, 1.0),
-            hover_ack: (self.hover_ack.value as f32).clamp(0.0, 1.0),
-            proximity_glow: (self.proximity_glow.value as f32).clamp(0.0, 1.0),
-            highlight_intensity: (self.highlight_intensity.value as f32).clamp(0.0, 1.0),
-            blur_approx: (self.blur_approx.value as f32).clamp(0.0, 1.0),
-            artwork_size: (self.artwork_size.value as f32).max(0.0),
-            content_opacity: (self.content_opacity.value as f32).clamp(0.0, 1.0),
-            content_offset: [
-                self.content_offset_x.value as f32,
-                self.content_offset_y.value as f32,
-            ],
-            artwork_swap: (self.artwork_swap.value as f32).clamp(0.0, 1.0),
-            ambient_weight: (self.ambient_weight.value as f32).clamp(0.0, 1.0),
-            drop_receptive: (self.drop_receptive.value as f32).clamp(0.0, 1.0),
-            completion_flash: (self.completion_flash.value as f32).clamp(0.0, 1.0),
-            previous_artwork: self.previous_artwork.clone(),
-            current_artwork: self.current_artwork.clone(),
-            elements: self.tracks.iter().map(ElementTrack::to_animated).collect(),
-            settled: self.is_settled(),
+    /// Refills an existing `MotionSnapshot` buffer in-place to reuse outer `Vec` capacity.
+    pub fn snapshot_into(&self, out: &mut MotionSnapshot) {
+        out.visible = self.visible;
+        out.primary = self.primary.to_spec();
+        out.secondary = self.secondary.as_ref().map(SurfaceSprings::to_spec);
+        out.bubble_separation = (self.bubble_separation.value as f32).clamp(0.0, 1.0);
+        out.surface_tension = (self.surface_tension.value as f32).clamp(0.0, 1.0);
+        out.hover_ack = (self.hover_ack.value as f32).clamp(0.0, 1.0);
+        out.proximity_glow = (self.proximity_glow.value as f32).clamp(0.0, 1.0);
+        out.highlight_intensity = (self.highlight_intensity.value as f32).clamp(0.0, 1.0);
+        out.blur_approx = (self.blur_approx.value as f32).clamp(0.0, 1.0);
+        out.artwork_size = (self.artwork_size.value as f32).max(0.0);
+        out.content_opacity = (self.content_opacity.value as f32).clamp(0.0, 1.0);
+        out.content_offset = [
+            self.content_offset_x.value as f32,
+            self.content_offset_y.value as f32,
+        ];
+        out.artwork_swap = (self.artwork_swap.value as f32).clamp(0.0, 1.0);
+        out.ambient_weight = (self.ambient_weight.value as f32).clamp(0.0, 1.0);
+        out.drop_receptive = (self.drop_receptive.value as f32).clamp(0.0, 1.0);
+        out.completion_flash = (self.completion_flash.value as f32).clamp(0.0, 1.0);
+        out.previous_artwork.clone_from(&self.previous_artwork);
+        out.current_artwork.clone_from(&self.current_artwork);
+        out.elements.clear();
+        out.elements.reserve(self.tracks.len());
+        for track in &self.tracks {
+            out.elements.push(track.to_animated());
         }
+        out.settled = self.is_settled();
+    }
+
+    pub fn snapshot(&self) -> MotionSnapshot {
+        let mut out = MotionSnapshot {
+            visible: false,
+            primary: SurfaceSpec::default(),
+            secondary: None,
+            bubble_separation: 0.0,
+            surface_tension: 0.0,
+            hover_ack: 0.0,
+            proximity_glow: 0.0,
+            highlight_intensity: 0.0,
+            blur_approx: 0.0,
+            artwork_size: 0.0,
+            content_opacity: 0.0,
+            content_offset: [0.0, 0.0],
+            artwork_swap: 0.0,
+            ambient_weight: 0.0,
+            drop_receptive: 0.0,
+            completion_flash: 0.0,
+            previous_artwork: None,
+            current_artwork: None,
+            elements: Vec::with_capacity(self.tracks.len()),
+            settled: false,
+        };
+        self.snapshot_into(&mut out);
+        out
     }
 
     pub fn is_settled(&self) -> bool {
@@ -1994,12 +2222,365 @@ mod tests {
         assert!(!e_var.snapshot().visible);
         assert!(e_var.snapshot().elements.is_empty());
 
-        // Non-monotonic or NaN timestamps never corrupt state.
+        // Non-monotonic or NaN timestamps never corrupt state or regress clock.
         e_var.sync(&compact, PointerState::default(), &skin, false, 1000.0);
         let before = e_var.snapshot();
         let after_nan = e_var.step(f64::NAN, &skin, false);
         assert_eq!(after_nan.primary, before.primary);
         let after_back = e_var.step(900.0, &skin, false);
         assert_eq!(after_back.primary, before.primary);
+        let after_sub_back = e_var.step(950.0, &skin, false);
+        assert_eq!(after_sub_back.primary, before.primary);
+    }
+
+    #[test]
+    fn sync_pointer_only_and_snapshot_into_avoid_reconcile_and_realloc() {
+        let skin = Skin::default();
+        let expanded = expanded_media_scene(1, Artwork::Placeholder);
+        let compact = compact_media_scene(1, Artwork::Placeholder);
+
+        let mut engine = PhysicsEngine::new();
+        engine.sync(&expanded, PointerState::default(), &skin, true, 0.0);
+        // Start retiring elements by syncing compact, then test sync_pointer_only keeps them intact.
+        engine.sync(&compact, PointerState::default(), &skin, false, 16.0);
+        let tracks_cap_before = engine.tracks.capacity();
+        let retiring_count_before = engine.tracks.iter().filter(|t| t.retiring).count();
+        assert!(retiring_count_before > 0);
+
+        let mut reusable_snap = engine.snapshot();
+        let elem_cap = reusable_snap.elements.capacity().max(16);
+        reusable_snap.elements.reserve(elem_cap);
+        let buf_cap_before = reusable_snap.elements.capacity();
+
+        let ptr = PointerState {
+            inside_canvas: true,
+            scene_pos: [120.0, 19.0],
+            proximity: 0.9,
+            hover_zone: HoverZone::Primary,
+            hot: Some(ElementId::MediaPlayback),
+            pressed: Some(ElementId::MediaPlayback),
+            focused: None,
+        };
+        engine.sync_pointer_only(ptr, &skin, false, 32.0);
+        assert_eq!(engine.tracks.capacity(), tracks_cap_before);
+        assert_eq!(
+            engine.tracks.iter().filter(|t| t.retiring).count(),
+            retiring_count_before
+        );
+
+        engine.step(48.0, &skin, false);
+        engine.snapshot_into(&mut reusable_snap);
+        assert_eq!(reusable_snap.elements.capacity(), buf_cap_before);
+        let fresh = engine.snapshot();
+        assert_eq!(reusable_snap.hover_ack, fresh.hover_ack);
+        assert_eq!(reusable_snap.proximity_glow, fresh.proximity_glow);
+        assert_eq!(reusable_snap.content_offset, fresh.content_offset);
+        assert_eq!(reusable_snap.elements.len(), fresh.elements.len());
+        assert!(reusable_snap.hover_ack > 0.05);
+        assert!(reusable_snap.proximity_glow > 0.03);
+        engine.step(64.0, &skin, false);
+        engine.step(80.0, &skin, false);
+        engine.snapshot_into(&mut reusable_snap);
+        assert!(reusable_snap.hover_ack > 0.3);
+        assert!(reusable_snap.proximity_glow > 0.18);
+        assert!(reusable_snap.content_offset[0].abs() > 0.05);
+        let pb = reusable_snap
+            .elements
+            .iter()
+            .find(|e| e.element.id == ElementId::MediaPlayback)
+            .unwrap();
+        assert!(pb.press_compression > 0.15);
+    }
+
+    #[test]
+    fn resurrecting_retiring_track_preserves_opacity_and_immediate_space_gate() {
+        let skin = Skin::default();
+        let compact = compact_media_scene(1, Artwork::Placeholder);
+        let expanded = expanded_media_scene(1, Artwork::Placeholder);
+
+        let mut engine = PhysicsEngine::new();
+        engine.sync(&expanded, PointerState::default(), &skin, true, 0.0);
+
+        // Immediate space-gate readiness check: add MediaWaveform on an already wide shell.
+        let mut with_wave = expanded.clone();
+        with_wave.elements.push(LiquidElement {
+            id: ElementId::MediaWaveform,
+            bubble: BubbleAssignment::Primary,
+            bounds: FRect::new(40.0, 10.0, 16.0, 16.0),
+            action: None,
+            accessible_name: "Playing",
+            enabled: false,
+            min_shell_width: 0.0,
+            min_shell_height: 0.0,
+            anchor: None,
+            kind: ElementKind::Symbol {
+                symbol: Symbol::Wave(true),
+            },
+        });
+        engine.sync(&with_wave, PointerState::default(), &skin, false, 16.0);
+        let wave_track = engine
+            .tracks
+            .iter()
+            .find(|t| t.element.id == ElementId::MediaWaveform)
+            .unwrap();
+        assert!(
+            wave_track.emerged && wave_track.opacity.target == 1.0,
+            "newly reconciled track fitting shell must arm opacity immediately"
+        );
+
+        // Collapse toward compact so MediaArtist starts retiring mid-fade.
+        engine.sync(&compact, PointerState::default(), &skin, false, 32.0);
+        let mid_snap = engine.step(64.0, &skin, false);
+        let mid_artist = mid_snap
+            .elements
+            .iter()
+            .find(|e| e.element.id == ElementId::MediaArtist)
+            .unwrap();
+        assert!(mid_artist.retiring);
+        let opacity_before_resurrect = mid_artist.opacity;
+        assert!(opacity_before_resurrect > 0.25 && opacity_before_resurrect < 0.95);
+
+        // Reverse back to expanded: MediaArtist must NOT snap opacity to 0.0.
+        engine.sync(&expanded, PointerState::default(), &skin, false, 64.0);
+        let after_resurrect = engine.snapshot();
+        let resurrected = after_resurrect
+            .elements
+            .iter()
+            .find(|e| e.element.id == ElementId::MediaArtist)
+            .unwrap();
+        assert!(!resurrected.retiring);
+        assert!(
+            (resurrected.opacity - opacity_before_resurrect).abs() < 1e-4,
+            "resurrected track snapped opacity: {opacity_before_resurrect} -> {}",
+            resurrected.opacity
+        );
+
+        let next_step = engine.step(80.0, &skin, false);
+        let next_artist = next_step
+            .elements
+            .iter()
+            .find(|e| e.element.id == ElementId::MediaArtist)
+            .unwrap();
+        assert!(
+            next_artist.opacity > 0.2,
+            "resurrected track must continue smoothly without dropping to 0: {}",
+            next_artist.opacity
+        );
+    }
+
+    #[test]
+    fn slow_skin_merge_completes_without_midair_pop() {
+        let mut slow_skin = Skin::default();
+        slow_skin.motion_physics.stiffness = 55.0;
+        slow_skin.motion_physics.damping = 14.0;
+        slow_skin.motion_physics.mass = 2.2;
+
+        let compact = compact_media_scene(1, Artwork::Placeholder);
+        let mut split = compact.clone();
+        split.split_active = true;
+        split.secondary = Some(SurfaceSpec {
+            rect: FRect::new(122.0, 0.0, 96.0, 38.0),
+            corner_radius: 19.0,
+        });
+        split.elements.push(LiquidElement {
+            id: ElementId::FocusIndicator,
+            bubble: BubbleAssignment::Secondary,
+            bounds: FRect::new(134.0, 10.0, 18.0, 18.0),
+            action: None,
+            accessible_name: "Focus",
+            enabled: false,
+            min_shell_width: 0.0,
+            min_shell_height: 0.0,
+            anchor: None,
+            kind: ElementKind::Symbol {
+                symbol: Symbol::Signal,
+            },
+        });
+
+        let mut engine = PhysicsEngine::new();
+        engine.sync(&split, PointerState::default(), &slow_skin, true, 0.0);
+        engine.sync(&compact, PointerState::default(), &slow_skin, false, 16.0);
+
+        let mut prev_snap = engine.snapshot();
+        let mut t = 32.0;
+        let mut detached_cleanly = false;
+        while t <= 4000.0 {
+            let snap = engine.step(t, &slow_skin, false);
+            if let Some(ps) = prev_snap.secondary
+                && snap.secondary.is_none()
+            {
+                let pp = prev_snap.primary;
+                let gap = ps.rect.x - pp.rect.right();
+                assert!(
+                    gap <= 0.5,
+                    "slow skin popped secondary in mid-air at t={t}ms with gap={gap}"
+                );
+                assert!(
+                    snap.bubble_separation == 0.0,
+                    "separation must be done when secondary detaches"
+                );
+                detached_cleanly = true;
+                break;
+            }
+            prev_snap = snap;
+            t += 16.0;
+        }
+        assert!(detached_cleanly, "slow skin merge did not complete");
+        while !engine.is_settled() && t <= 6000.0 {
+            engine.step(t, &slow_skin, false);
+            t += 16.0;
+        }
+        assert!(engine.is_settled());
+        assert!(engine.snapshot().secondary.is_none());
+    }
+
+    #[test]
+    fn music_to_idle_fades_ambient_weight_before_clearing_previous_artwork() {
+        let skin = Skin::default();
+        let cover = Artwork::Cover(Arc::from([77u8; 16]));
+        let music = compact_media_scene(1, cover.clone());
+        let idle = LiquidScene {
+            visible: true,
+            primary: SurfaceSpec {
+                rect: FRect::new(-46.0, 0.0, 92.0, 28.0),
+                corner_radius: 14.0,
+            },
+            secondary: None,
+            split_active: false,
+            expanded_primary: false,
+            expanded_secondary: false,
+            track_revision: 1,
+            active_card: Card::Activity,
+            active_device: None,
+            completion_glow: false,
+            drop_receptive: false,
+            media_playing: false,
+            ambient_artwork: None,
+            elements: vec![make_label(
+                ElementId::DormantTime,
+                "09:41",
+                FRect::new(-18.0, 0.0, 48.0, 28.0),
+                0.0,
+                0.0,
+                None,
+            )],
+        };
+
+        let mut engine = PhysicsEngine::new();
+        engine.sync(&music, PointerState::default(), &skin, true, 0.0);
+        assert_eq!(engine.snapshot().ambient_weight, 1.0);
+        assert_eq!(engine.snapshot().current_artwork, Some(cover.clone()));
+
+        engine.sync(&idle, PointerState::default(), &skin, false, 16.0);
+        let at_start = engine.snapshot();
+        assert_eq!(at_start.current_artwork, None);
+        assert_eq!(at_start.previous_artwork, Some(cover.clone()));
+        assert_eq!(at_start.ambient_weight, 1.0);
+
+        let mid = engine.step(200.0, &skin, false);
+        assert_eq!(mid.previous_artwork, Some(cover.clone()));
+        assert!(mid.ambient_weight > 0.05 && mid.ambient_weight < 0.95);
+
+        // Repeated Idle sync mid-fade must preserve previous_artwork until settled.
+        engine.sync(&idle, PointerState::default(), &skin, false, 216.0);
+        assert_eq!(engine.snapshot().previous_artwork, Some(cover));
+
+        let mut t = 232.0;
+        while t <= 1600.0 && !engine.is_settled() {
+            engine.step(t, &skin, false);
+            t += 16.0;
+        }
+        let end = engine.snapshot();
+        assert!(engine.is_settled());
+        assert_eq!(end.ambient_weight, 0.0);
+        assert_eq!(end.previous_artwork, None);
+        assert_eq!(end.current_artwork, None);
+    }
+
+    #[test]
+    fn media_waveform_fast_retire_and_tall_secondary_merge_choreography() {
+        let skin = Skin::default();
+
+        // 1. MediaWaveform retires cleanly within ~80-110 ms before MediaPrevious emerges.
+        let mut with_wave = compact_media_scene(1, Artwork::Placeholder);
+        with_wave.elements.push(LiquidElement {
+            id: ElementId::MediaWaveform,
+            bubble: BubbleAssignment::Primary,
+            bounds: FRect::new(40.0, 10.0, 16.0, 16.0),
+            action: None,
+            accessible_name: "Playing",
+            enabled: false,
+            min_shell_width: 0.0,
+            min_shell_height: 0.0,
+            anchor: None,
+            kind: ElementKind::Symbol {
+                symbol: Symbol::Wave(true),
+            },
+        });
+        let expanded = expanded_media_scene(1, Artwork::Placeholder);
+        let mut engine = PhysicsEngine::new();
+        engine.sync(&with_wave, PointerState::default(), &skin, true, 0.0);
+        engine.sync(&expanded, PointerState::default(), &skin, false, 0.0);
+
+        for step_ms in [15.0, 30.0, 45.0, 60.0, 75.0] {
+            engine.step(step_ms, &skin, false);
+        }
+        let at_90 = engine.step(90.0, &skin, false);
+        if let Some(wave) = at_90
+            .elements
+            .iter()
+            .find(|e| e.element.id == ElementId::MediaWaveform)
+        {
+            assert!(
+                wave.opacity < 0.05,
+                "MediaWaveform should fade below 0.05 by 90 ms, got {}",
+                wave.opacity
+            );
+        }
+        let at_120 = engine.step(120.0, &skin, false);
+        assert!(
+            !at_120
+                .elements
+                .iter()
+                .any(|e| e.element.id == ElementId::MediaWaveform),
+            "MediaWaveform should be pruned by 120 ms"
+        );
+
+        // 2. Tall expanded secondary Focus card (90 DIP) merging back into compact Music (36 DIP)
+        //    must collapse height promptly without leaving an L-shaped boot at ~67 ms.
+        let compact = compact_media_scene(1, Artwork::Placeholder);
+        let mut tall_split = compact.clone();
+        tall_split.primary = SurfaceSpec {
+            rect: FRect::new(-105.0, 0.0, 210.0, 36.0),
+            corner_radius: 18.0,
+        };
+        tall_split.split_active = true;
+        tall_split.expanded_secondary = true;
+        tall_split.secondary = Some(SurfaceSpec {
+            rect: FRect::new(115.0, 0.0, 210.0, 90.0),
+            corner_radius: 24.0,
+        });
+
+        engine.reset();
+        engine.sync(&tall_split, PointerState::default(), &skin, true, 0.0);
+        let mut target_compact = compact.clone();
+        target_compact.primary = tall_split.primary;
+        engine.sync(&target_compact, PointerState::default(), &skin, false, 0.0);
+
+        for step_ms in [16.0, 33.0, 50.0] {
+            engine.step(step_ms, &skin, false);
+        }
+        let at_67 = engine.step(67.0, &skin, false);
+        let sec_67 = at_67.secondary.unwrap();
+        assert!(
+            sec_67.rect.h <= 52.0,
+            "tall secondary height should tuck down near primary by 67 ms, got {}",
+            sec_67.rect.h
+        );
+        assert!(
+            sec_67.rect.w <= 95.0,
+            "tall secondary width should tuck down smoothly by 67 ms, got {}",
+            sec_67.rect.w
+        );
     }
 }

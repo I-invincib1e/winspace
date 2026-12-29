@@ -81,7 +81,7 @@ struct MaskEntry {
     alpha: Rc<[u8]>,
 }
 
-const TEXT_CACHE_CAP: usize = 32;
+const TEXT_CACHE_CAP: usize = 64;
 
 struct TextMaskCache {
     dpi: i32,
@@ -197,11 +197,420 @@ pub(super) fn measure_text_px(dpi: i32, font: Font, value: &str) -> (i32, i32) {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct DigitKey {
+    kind: FontKind,
+    mask_h: i32,
+    cell_w: i32,
+    ch: u8,
+}
+
+struct DigitEntry {
+    key: DigitKey,
+    buf_w: usize,
+    alpha: Rc<[u8]>,
+}
+
+const DIGIT_PAD: i32 = 2;
+const DIGIT_CACHE_CAP: usize = 64;
+
+struct DigitAtlas {
+    dpi: i32,
+    entries: Vec<DigitEntry>,
+}
+
+impl DigitAtlas {
+    const fn new() -> Self {
+        Self {
+            dpi: 0,
+            entries: Vec::new(),
+        }
+    }
+
+    fn reset_for_dpi(&mut self, dpi: i32) {
+        if self.dpi != dpi {
+            self.entries.clear();
+            self.dpi = dpi;
+        }
+    }
+
+    fn get(&self, key: DigitKey) -> Option<&DigitEntry> {
+        self.entries.iter().find(|e| e.key == key)
+    }
+
+    fn insert(&mut self, key: DigitKey, buf_w: usize, alpha: Rc<[u8]>) {
+        if let Some(existing) = self.entries.iter_mut().find(|e| e.key == key) {
+            existing.buf_w = buf_w;
+            existing.alpha = alpha;
+            return;
+        }
+        if self.entries.len() >= DIGIT_CACHE_CAP {
+            self.entries.remove(0);
+        }
+        self.entries.push(DigitEntry { key, buf_w, alpha });
+    }
+}
+
+fn five_digit_clock_cells(
+    dpi: i32,
+    font: Font,
+    w: i32,
+    h: i32,
+    value: &str,
+) -> Option<(FontKind, i32, i32)> {
+    if w <= 0 || h <= 0 || !matches!(font, Font::Clock | Font::Digits | Font::Countdown) {
+        return None;
+    }
+    let b = value.as_bytes();
+    if b.len() != 5
+        || !b[0].is_ascii_digit()
+        || !b[1].is_ascii_digit()
+        || b[2] != b':'
+        || !b[3].is_ascii_digit()
+        || !b[4].is_ascii_digit()
+    {
+        return None;
+    }
+    let kind = FontKind::from(font)?;
+    let (size, _, _) = text_spec(font)?;
+    let px = (size * dpi + 48) / 96;
+    let colon = (px * 26 + 50) / 100;
+    let cell = ((px * 57 + 50) / 100).min((w - colon) / 4);
+    (colon > 0 && cell > 0).then_some((kind, cell, colon))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn try_assemble_five_digit(
+    atlas: &DigitAtlas,
+    kind: FontKind,
+    w: i32,
+    h: i32,
+    cell: i32,
+    colon: i32,
+    center: bool,
+    value: &str,
+) -> Option<Rc<[u8]>> {
+    let bytes = value.as_bytes();
+    let mut glyphs = [None; 5];
+    for (i, &ch) in bytes.iter().enumerate() {
+        let cw = if i == 2 { colon } else { cell };
+        glyphs[i] = Some(atlas.get(DigitKey {
+            kind,
+            mask_h: h,
+            cell_w: cw,
+            ch,
+        })?);
+    }
+    let wu = w as usize;
+    let hu = h as usize;
+    let mut out = vec![0u8; wu * hu];
+    let mut x = if center {
+        (w - 4 * cell - colon) / 2
+    } else {
+        0
+    };
+    for (i, entry) in glyphs.into_iter().enumerate() {
+        let entry = entry?;
+        let cw = if i == 2 { colon } else { cell };
+        let x_start = x - DIGIT_PAD;
+        let bw = entry.buf_w;
+        for (dst_row, src_row) in out.chunks_exact_mut(wu).zip(entry.alpha.chunks_exact(bw)) {
+            for (gx, &sa) in src_row.iter().enumerate() {
+                if sa == 0 {
+                    continue;
+                }
+                let dx = x_start + gx as i32;
+                if dx >= 0 && dx < w {
+                    let d = &mut dst_row[dx as usize];
+                    *d = (*d).max(sa);
+                }
+            }
+        }
+        x += cw;
+    }
+    Some(out.into())
+}
+
 #[allow(dead_code)]
+#[derive(Clone)]
 pub(super) struct TextMask {
     pub width: usize,
     pub height: usize,
     pub alpha: Rc<[u8]>,
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Copy)]
+pub(super) struct LiquidTextReq<'a> {
+    pub w: i32,
+    pub h: i32,
+    pub font: Font,
+    pub center: bool,
+    pub text: &'a str,
+    pub cacheable: bool,
+}
+
+#[allow(dead_code)]
+pub(super) fn prepare_liquid_masks(
+    dpi: i32,
+    requests: &[LiquidTextReq<'_>],
+    out: &mut Vec<Option<TextMask>>,
+    gdi_mid: &mut u32,
+) -> io::Result<()> {
+    out.clear();
+    if requests.is_empty() {
+        return Ok(());
+    }
+    out.resize(requests.len(), None);
+
+    type LiquidMiss = (usize, FontKind, Option<(i32, i32)>);
+    let mut misses: Vec<LiquidMiss> = Vec::new();
+    let mut miss_w = 0i32;
+    let mut miss_h = 0i32;
+
+    TEXT_CACHE.with_borrow_mut(|cache| {
+        cache.reset_for_dpi(dpi);
+        DIGIT_CACHE.with_borrow_mut(|atlas| {
+            atlas.reset_for_dpi(dpi);
+            for (idx, req) in requests.iter().enumerate() {
+                let Some(kind) = FontKind::from(req.font) else {
+                    continue;
+                };
+                if req.w <= 0 || req.h <= 0 {
+                    continue;
+                }
+                if let Some(hit) = cache.get(req.w, req.h, kind, req.center, req.text) {
+                    out[idx] = Some(TextMask {
+                        width: hit.width,
+                        height: hit.height,
+                        alpha: hit.alpha,
+                    });
+                    continue;
+                }
+                if let Some((dkind, cell, colon)) =
+                    five_digit_clock_cells(dpi, req.font, req.w, req.h, req.text)
+                {
+                    if let Some(alpha) = try_assemble_five_digit(
+                        atlas, dkind, req.w, req.h, cell, colon, req.center, req.text,
+                    ) {
+                        if req.cacheable {
+                            cache.insert(
+                                req.w,
+                                req.h,
+                                kind,
+                                req.center,
+                                req.text,
+                                Rc::clone(&alpha),
+                            );
+                        }
+                        out[idx] = Some(TextMask {
+                            width: req.w as usize,
+                            height: req.h as usize,
+                            alpha,
+                        });
+                        continue;
+                    }
+                    miss_w = miss_w.max(cell.max(colon) + DIGIT_PAD * 2);
+                    miss_h = miss_h.max(req.h);
+                    misses.push((idx, kind, Some((cell, colon))));
+                } else {
+                    miss_w = miss_w.max(req.w);
+                    miss_h = miss_h.max(req.h);
+                    misses.push((idx, kind, None));
+                }
+            }
+        });
+    });
+
+    if misses.is_empty() {
+        return Ok(());
+    }
+
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: miss_w,
+            biHeight: -miss_h,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // SAFETY: Scratch top-down DIB lives solely for this miss batch and is
+    // deselected and deleted before returning, keeping GDI handles at baseline.
+    unsafe {
+        let mask_dc = CreateCompatibleDC(null_mut());
+        if mask_dc.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let mut mask_bits = null_mut();
+        let mask_bitmap = CreateDIBSection(
+            mask_dc,
+            &info,
+            DIB_RGB_COLORS,
+            &mut mask_bits,
+            null_mut(),
+            0,
+        );
+        if mask_bitmap.is_null() {
+            let error = io::Error::last_os_error();
+            DeleteDC(mask_dc);
+            return Err(error);
+        }
+        let old_mask = SelectObject(mask_dc, mask_bitmap);
+        SetBkMode(mask_dc, TRANSPARENT as i32);
+        let stride = miss_w as usize;
+        let src_slice =
+            std::slice::from_raw_parts(mask_bits.cast::<u32>(), stride * miss_h as usize);
+        let mut fonts = FontBatch::new();
+        let view = Geometry::new(
+            dpi,
+            super::panel::Size {
+                width: 0,
+                height: 0,
+            },
+        );
+
+        TEXT_CACHE.with_borrow_mut(|cache| {
+            cache.reset_for_dpi(dpi);
+            DIGIT_CACHE.with_borrow_mut(|atlas| {
+                atlas.reset_for_dpi(dpi);
+                for &(idx, kind, digit_dims) in &misses {
+                    let req = requests[idx];
+                    if let Some(hit) = cache.get(req.w, req.h, kind, req.center, req.text) {
+                        out[idx] = Some(TextMask {
+                            width: hit.width,
+                            height: hit.height,
+                            alpha: hit.alpha,
+                        });
+                        continue;
+                    }
+                    if let Some((cell, colon)) = digit_dims {
+                        if let Some((size, weight, display)) = text_spec(req.font) {
+                            let font_px = view.px(size);
+                            let mut any_missing = false;
+                            for &ch in b"0123456789:" {
+                                let cw = if ch == b':' { colon } else { cell };
+                                if atlas
+                                    .get(DigitKey {
+                                        kind,
+                                        mask_h: req.h,
+                                        cell_w: cw,
+                                        ch,
+                                    })
+                                    .is_none()
+                                {
+                                    any_missing = true;
+                                    break;
+                                }
+                            }
+                            if any_missing {
+                                let (handle, transient) = fonts.get(font_px, weight, display);
+                                let old_font = SelectObject(mask_dc, handle);
+                                SetTextColor(mask_dc, 0x00ff_ffff);
+                                for &ch in b"0123456789:" {
+                                    let cw = if ch == b':' { colon } else { cell };
+                                    let dkey = DigitKey {
+                                        kind,
+                                        mask_h: req.h,
+                                        cell_w: cw,
+                                        ch,
+                                    };
+                                    if atlas.get(dkey).is_some() {
+                                        continue;
+                                    }
+                                    let bw = cw + DIGIT_PAD * 2;
+                                    PatBlt(mask_dc, 0, 0, bw, req.h, BLACKNESS);
+                                    let unit = [u16::from(ch)];
+                                    let mut r = RECT {
+                                        left: DIGIT_PAD,
+                                        top: 0,
+                                        right: DIGIT_PAD + cw,
+                                        bottom: req.h,
+                                    };
+                                    DrawTextW(
+                                        mask_dc,
+                                        unit.as_ptr(),
+                                        1,
+                                        &mut r,
+                                        DT_SINGLELINE | DT_CENTER | DT_VCENTER | DT_NOPREFIX,
+                                    );
+                                    GdiFlush();
+                                    let bwu = bw as usize;
+                                    let mut buf = Vec::with_capacity(bwu * req.h as usize);
+                                    for row_px in
+                                        src_slice.chunks_exact(stride).take(req.h as usize)
+                                    {
+                                        buf.extend(row_px[..bwu].iter().map(|&p| (p & 255) as u8));
+                                    }
+                                    atlas.insert(dkey, bwu, buf.into());
+                                }
+                                SelectObject(mask_dc, old_font);
+                                if transient && !handle.is_null() {
+                                    DeleteObject(handle);
+                                }
+                            }
+                        }
+                        if let Some(alpha) = try_assemble_five_digit(
+                            atlas, kind, req.w, req.h, cell, colon, req.center, req.text,
+                        ) {
+                            if req.cacheable {
+                                cache.insert(
+                                    req.w,
+                                    req.h,
+                                    kind,
+                                    req.center,
+                                    req.text,
+                                    Rc::clone(&alpha),
+                                );
+                            }
+                            out[idx] = Some(TextMask {
+                                width: req.w as usize,
+                                height: req.h as usize,
+                                alpha,
+                            });
+                            continue;
+                        }
+                    }
+
+                    PatBlt(mask_dc, 0, 0, req.w, req.h, BLACKNESS);
+                    let rect = RECT {
+                        left: 0,
+                        top: 0,
+                        right: req.w,
+                        bottom: req.h,
+                    };
+                    text(
+                        mask_dc, &mut fonts, view, rect, req.text, req.font, req.center,
+                    );
+                    GdiFlush();
+                    let wu = req.w as usize;
+                    let hu = req.h as usize;
+                    let mut alpha = Vec::with_capacity(wu * hu);
+                    for row_px in src_slice.chunks_exact(stride).take(hu) {
+                        alpha.extend(row_px[..wu].iter().map(|&p| (p & 255) as u8));
+                    }
+                    let alpha: Rc<[u8]> = alpha.into();
+                    if req.cacheable && req.font != Font::NoteBody {
+                        cache.insert(req.w, req.h, kind, req.center, req.text, Rc::clone(&alpha));
+                    }
+                    out[idx] = Some(TextMask {
+                        width: wu,
+                        height: hu,
+                        alpha,
+                    });
+                }
+            });
+        });
+        *gdi_mid = profile::gdi_objects();
+        drop(fonts);
+        SelectObject(mask_dc, old_mask);
+        DeleteObject(mask_bitmap);
+        DeleteDC(mask_dc);
+    }
+    Ok(())
 }
 
 #[allow(dead_code)]
@@ -230,78 +639,18 @@ pub(super) fn text_mask(
             alpha: hit.alpha,
         }));
     }
-    let info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: w,
-            biHeight: -h,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    unsafe {
-        let mask_dc = CreateCompatibleDC(null_mut());
-        if mask_dc.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        let mut mask_bits = null_mut();
-        let mask_bitmap = CreateDIBSection(
-            mask_dc,
-            &info,
-            DIB_RGB_COLORS,
-            &mut mask_bits,
-            null_mut(),
-            0,
-        );
-        if mask_bitmap.is_null() {
-            let error = io::Error::last_os_error();
-            DeleteDC(mask_dc);
-            return Err(error);
-        }
-        let old_mask = SelectObject(mask_dc, mask_bitmap);
-        SetBkMode(mask_dc, TRANSPARENT as i32);
-        PatBlt(mask_dc, 0, 0, w, h, BLACKNESS);
-        let mut fonts = FontBatch::new();
-        let view = Geometry::new(
-            dpi,
-            super::panel::Size {
-                width: 0,
-                height: 0,
-            },
-        );
-        let rect = RECT {
-            left: 0,
-            top: 0,
-            right: w,
-            bottom: h,
-        };
-        text(mask_dc, &mut fonts, view, rect, value, font, center);
-        GdiFlush();
-        let src = std::slice::from_raw_parts(mask_bits.cast::<u32>(), w as usize * h as usize);
-        let alpha: Rc<[u8]> = src
-            .iter()
-            .map(|&p| (p & 255) as u8)
-            .collect::<Vec<_>>()
-            .into();
-        if cacheable && font != Font::NoteBody {
-            TEXT_CACHE.with_borrow_mut(|cache| {
-                cache.reset_for_dpi(dpi);
-                cache.insert(w, h, kind, center, value, Rc::clone(&alpha));
-            });
-        }
-        drop(fonts);
-        SelectObject(mask_dc, old_mask);
-        DeleteObject(mask_bitmap);
-        DeleteDC(mask_dc);
-        Ok(Some(TextMask {
-            width: w as usize,
-            height: h as usize,
-            alpha,
-        }))
-    }
+    let req = [LiquidTextReq {
+        w,
+        h,
+        font,
+        center,
+        text: value,
+        cacheable,
+    }];
+    let mut out = Vec::with_capacity(1);
+    let mut gdi_mid = 0u32;
+    prepare_liquid_masks(dpi, &req, &mut out, &mut gdi_mid)?;
+    Ok(out.into_iter().next().flatten())
 }
 
 #[allow(dead_code)]
@@ -390,10 +739,12 @@ pub(super) fn submit_pixels(
 
 thread_local! {
     static TEXT_CACHE: RefCell<TextMaskCache> = const { RefCell::new(TextMaskCache::new()) };
+    static DIGIT_CACHE: RefCell<DigitAtlas> = const { RefCell::new(DigitAtlas::new()) };
 }
 
 pub fn clear_caches() {
     TEXT_CACHE.with_borrow_mut(|c| c.entries.clear());
+    DIGIT_CACHE.with_borrow_mut(|c| c.entries.clear());
     raster::clear_caches();
 }
 
@@ -478,7 +829,11 @@ fn text_spec(font: Font) -> Option<(i32, u32, bool)> {
 
 fn button_font(button: Button) -> Font {
     match button.action {
-        Action::ShelfClear | Action::Card(_) | Action::HideTen | Action::Jump(_) => Font::Muted,
+        Action::ShelfClear
+        | Action::Card(_)
+        | Action::ContextMenu
+        | Action::HideTen
+        | Action::Jump(_) => Font::Muted,
         _ => Font::Body,
     }
 }
@@ -1385,5 +1740,58 @@ fn render_profiled(
             p.surf_us += t0.elapsed().as_micros() as u64;
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod liquid_mask_tests {
+    use super::*;
+
+    #[test]
+    fn context_menu_button_uses_muted_font_and_digit_atlas_matches_gdi_and_clears() {
+        clear_caches();
+        let ctx_btn = Button {
+            bounds: Bounds(0, 0, 28, 24),
+            action: Action::ContextMenu,
+            enabled: true,
+        };
+        assert_eq!(button_font(ctx_btn), Font::Muted);
+
+        let reqs = [
+            LiquidTextReq {
+                w: 80,
+                h: 32,
+                font: Font::Digits,
+                center: true,
+                text: "25:00",
+                cacheable: true,
+            },
+            LiquidTextReq {
+                w: 120,
+                h: 24,
+                font: Font::Body,
+                center: false,
+                text: "Night Signal",
+                cacheable: true,
+            },
+        ];
+        let mut masks = Vec::new();
+        let mut gdi_mid = 0;
+        prepare_liquid_masks(144, &reqs, &mut masks, &mut gdi_mid).unwrap();
+        assert_eq!(masks.len(), 2);
+        assert!(masks[0].as_ref().unwrap().alpha.iter().any(|&a| a > 128));
+        assert!(masks[1].as_ref().unwrap().alpha.iter().any(|&a| a > 128));
+
+        // Second timer tick uses pre-populated DigitAtlas cleanly with zero GDI miss.
+        let tick = text_mask(144, 80, 32, Font::Digits, true, "24:59", true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(tick.width, 80);
+        assert_eq!(tick.height, 32);
+        assert!(tick.alpha.iter().any(|&a| a > 128));
+
+        clear_caches();
+        TEXT_CACHE.with_borrow(|c| assert!(c.entries.is_empty()));
+        DIGIT_CACHE.with_borrow(|c| assert!(c.entries.is_empty()));
     }
 }

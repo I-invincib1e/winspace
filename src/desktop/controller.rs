@@ -45,9 +45,14 @@ pub struct Controller {
 
 impl Controller {
     pub fn new() -> Self {
-        let model = Island::default();
+        let appearance = super::skins::Snapshot::default();
+        let mut model = Island::default();
+        model.set_interaction_delays(
+            appearance.skin.hover_delay(),
+            appearance.skin.collapse_delay(),
+        );
         Self {
-            appearance: super::skins::Snapshot::default(),
+            appearance,
             model,
             key: Key::default(),
             artwork: Artwork::Placeholder,
@@ -61,6 +66,13 @@ impl Controller {
             status: None,
             high_surrogate: None,
         }
+    }
+
+    pub fn apply_skin_interaction(&mut self) {
+        self.model.set_interaction_delays(
+            self.appearance.skin.hover_delay(),
+            self.appearance.skin.collapse_delay(),
+        );
     }
 
     pub fn settings_failed(&self) -> bool {
@@ -96,6 +108,7 @@ impl Controller {
         if diagnostic {
             self.model = Island::five_minute_test();
         }
+        self.apply_skin_interaction();
     }
 
     fn showing_cards(&self) -> bool {
@@ -226,13 +239,8 @@ impl Controller {
         }
     }
 
-    pub fn refresh(&mut self, time: &str) {
-        let artwork = self
-            .appearance
-            .skin
-            .show_artwork
-            .then(|| self.artwork.clone());
-        let view = self.model.view();
+    pub fn refresh_liquid_state(&mut self) {
+        self.apply_skin_interaction();
         if !self.showing_cards() {
             self.settings_failed = false;
             self.status = None;
@@ -240,6 +248,19 @@ impl Controller {
         if !self.model.details().note_editing {
             self.high_surrogate = None;
         }
+        if matches!(self.model.view(), View::Hidden) {
+            self.focus = None;
+        }
+    }
+
+    pub fn refresh(&mut self, time: &str) {
+        self.refresh_liquid_state();
+        let artwork = self
+            .appearance
+            .skin
+            .show_artwork
+            .then(|| self.artwork.clone());
+        let view = self.model.view();
         let next = if self.cards {
             Panel::workspace(
                 view,
@@ -285,6 +306,20 @@ impl Controller {
         }
         self.refresh("");
         self.focus = self.panel.as_ref().and_then(|panel| panel.tab(None, false));
+    }
+
+    pub fn enter_keyboard_liquid(&mut self, clock: &impl Clock) {
+        if self.focus.is_none() {
+            self.keep_pin_on_blur = self.model.pinned();
+        }
+        self.model.dispatch(clock, Event::Show);
+        if !self.model.pinned() {
+            self.model
+                .dispatch(clock, Event::Pointer(Pointer::BodyClick));
+        }
+        self.refresh_liquid_state();
+        self.panel = None;
+        self.focus = (!matches!(self.model.view(), View::Hidden)).then_some(0);
     }
 
     pub fn dismiss(&mut self, clock: &impl Clock) {

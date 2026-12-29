@@ -1,9 +1,10 @@
 use std::collections::HashSet;
+use std::time::Duration;
 
 use inv_island::{
     AudioDevice, AudioStatus, Card, Completion, CompletionId, Countdown, Details, Event, FakeClock,
-    Media, MediaTimeline, NoteEdit, Playback, Pointer, PowerStatus, PrivacyStatus, ShelfItem,
-    SystemStats, TimerAction, Transport, View,
+    HudKind, Media, MediaTimeline, NoteEdit, Playback, Pointer, PowerStatus, PrivacyStatus,
+    SHELF_CAP, ShelfItem, SystemStats, TimerAction, Transport, View,
 };
 use windows_sys::Win32::Foundation::RECT;
 
@@ -174,6 +175,7 @@ fn write_preview(name: &str, canvas: CanvasFrame, data: &[u32]) {
 fn assert_premultiplied_and_clear_corners(
     pixels: &[u32],
     canvas: CanvasFrame,
+    shape: &SdfShape,
     backdrop: WallpaperBackdrop,
     label: &str,
 ) {
@@ -199,6 +201,27 @@ fn assert_premultiplied_and_clear_corners(
                 pixels[corner]
             );
         }
+        // Verify full-surface zero-alpha outside the rendered SDF (corners, perimeter & split gap).
+        for row in 0..h {
+            let y_dip = canvas.origin_dip[1] + px_to_dip(row as f32 + 0.5, canvas.dpi);
+            let row_off = row * w;
+            for col in 0..w {
+                let px = pixels[row_off + col];
+                if px != 0 {
+                    let x_dip = canvas.origin_dip[0] + px_to_dip(col as f32 + 0.5, canvas.dpi);
+                    let dist_px = dip_to_px(shape.eval(x_dip, y_dip).distance, canvas.dpi);
+                    assert!(
+                        dist_px <= 1.0,
+                        "{label}: non-zero pixel {px:#010x} outside SDF (dist_px={dist_px:.2}) at px=({col},{row}) dip=({x_dip:.2},{y_dip:.2})"
+                    );
+                }
+            }
+        }
+    } else if backdrop != WallpaperBackdrop::Transparent {
+        assert!(
+            pixels.iter().all(|&p| (p >> 24) == 255),
+            "{label}: opaque wallpaper backdrop must remain alpha=255 everywhere"
+        );
     }
 }
 
@@ -224,39 +247,57 @@ fn assert_unique_snapshot_ids(elements: &[AnimatedElement], ctx: &str) {
     }
 }
 
-fn assert_no_text_clipping(snap: &MotionSnapshot, ctx: &str) {
+fn assert_no_text_clipping(snap: &MotionSnapshot, shape: &SdfShape, ctx: &str) {
     for anim in &snap.elements {
         if anim.opacity <= 0.25 || anim.retiring {
             continue;
         }
-        if let ElementKind::Label { text, .. } = &anim.element.kind {
-            if text.is_empty() {
-                continue;
-            }
-            let surface = match anim.element.bubble {
-                BubbleAssignment::Primary => snap.primary.rect,
-                BubbleAssignment::Secondary => {
-                    snap.secondary
-                        .expect("secondary label requires secondary surface")
-                        .rect
-                }
-            };
-            assert!(
-                anim.bounds.w > 0.0 && anim.bounds.h > 0.0,
-                "{ctx}: zero-sized label {:?} ({text:?})",
-                anim.element.id
-            );
-            assert!(
-                anim.bounds.x >= surface.x - 1.0
-                    && anim.bounds.right() <= surface.right() + 1.0
-                    && anim.bounds.y >= surface.y - 1.0
-                    && anim.bounds.bottom() <= surface.bottom() + 1.0,
-                "{ctx}: label {:?} ({text:?}) clipped bounds={:?} outside surface={:?}",
-                anim.element.id,
-                anim.bounds,
-                surface
-            );
+        let check_element = match &anim.element.kind {
+            ElementKind::Label { text, .. } => !text.is_empty(),
+            ElementKind::Button { .. }
+            | ElementKind::Symbol { .. }
+            | ElementKind::ShelfChip { .. }
+            | ElementKind::NoteSurface { .. }
+            | ElementKind::Transport { .. }
+            | ElementKind::Slider { .. }
+            | ElementKind::Artwork { .. } => true,
+            ElementKind::Divider => false,
+        };
+        if !check_element {
+            continue;
         }
+        let surface = match anim.element.bubble {
+            BubbleAssignment::Primary => snap.primary.rect,
+            BubbleAssignment::Secondary => {
+                snap.secondary
+                    .expect("secondary element requires secondary surface")
+                    .rect
+            }
+        };
+        assert!(
+            anim.bounds.w > 0.0 && anim.bounds.h > 0.0,
+            "{ctx}: zero-sized element {:?}",
+            anim.element.id
+        );
+        assert!(
+            anim.bounds.x >= surface.x - 1.0
+                && anim.bounds.right() <= surface.right() + 1.0
+                && anim.bounds.y >= surface.y - 1.0
+                && anim.bounds.bottom() <= surface.bottom() + 1.0,
+            "{ctx}: element {:?} clipped bounds={:?} outside surface={:?}",
+            anim.element.id,
+            anim.bounds,
+            surface
+        );
+        let dist = shape.eval(anim.bounds.cx(), anim.bounds.cy()).distance;
+        assert!(
+            dist <= 0.5,
+            "{ctx}: element {:?} center ({:.2}, {:.2}) outside SDF (distance={dist:.2}, bounds={:?}, surface={surface:?})",
+            anim.element.id,
+            anim.bounds.cx(),
+            anim.bounds.cy(),
+            anim.bounds
+        );
     }
 }
 
@@ -587,7 +628,6 @@ fn compact_to_expanded_shared_element_transition() {
         let snap = physics.snapshot();
         let ctx = format!("expand@{ms}ms");
         assert_unique_snapshot_ids(&snap.elements, &ctx);
-        assert_no_text_clipping(&snap, &ctx);
 
         let artworks: Vec<&AnimatedElement> = snap
             .elements
@@ -613,7 +653,7 @@ fn compact_to_expanded_shared_element_transition() {
         prev_art_w = art.bounds.w;
         prev_art_rect = Some(art.bounds);
 
-        let (_, canvas, pixels) = render_snapshot(
+        let (shape, canvas, pixels) = render_snapshot(
             &snap,
             pointer,
             &theme,
@@ -621,9 +661,11 @@ fn compact_to_expanded_shared_element_transition() {
             WallpaperBackdrop::Transparent,
             144,
         );
+        assert_no_text_clipping(&snap, &shape, &ctx);
         assert_premultiplied_and_clear_corners(
             &pixels,
             canvas,
+            &shape,
             WallpaperBackdrop::Transparent,
             &ctx,
         );
@@ -706,7 +748,7 @@ fn music_and_focus_split_and_merge_with_click_through_gap() {
         let ctx = format!("split@{ms}ms");
         assert_unique_snapshot_ids(&snap.elements, &ctx);
 
-        let (_, canvas, pixels) = render_snapshot(
+        let (shape, canvas, pixels) = render_snapshot(
             snap,
             host.pointer,
             &theme,
@@ -714,9 +756,24 @@ fn music_and_focus_split_and_merge_with_click_through_gap() {
             WallpaperBackdrop::Transparent,
             144,
         );
+        for anim in &snap.elements {
+            if anim.opacity <= 0.25 || anim.retiring {
+                continue;
+            }
+            if matches!(&anim.element.kind, ElementKind::Label { text, .. } if text.is_empty()) {
+                continue;
+            }
+            let d = shape.eval(anim.bounds.cx(), anim.bounds.cy()).distance;
+            assert!(
+                d <= 0.5,
+                "{ctx}: active element {:?} escaped glass SDF (distance={d:.2})",
+                anim.element.id
+            );
+        }
         assert_premultiplied_and_clear_corners(
             &pixels,
             canvas,
+            &shape,
             WallpaperBackdrop::Transparent,
             &ctx,
         );
@@ -730,7 +787,6 @@ fn music_and_focus_split_and_merge_with_click_through_gap() {
         t += 16.0;
     }
     let snap = host.snapshot.as_ref().unwrap();
-    assert_no_text_clipping(snap, "split@settled");
     let secondary = snap.secondary.expect("settled split has secondary bubble");
     let primary = snap.primary.rect;
     assert!(
@@ -752,6 +808,14 @@ fn music_and_focus_split_and_merge_with_click_through_gap() {
         &skin,
         WallpaperBackdrop::Transparent,
         144,
+    );
+    assert_no_text_clipping(snap, &shape, "split@settled");
+    assert_premultiplied_and_clear_corners(
+        &pixels,
+        canvas,
+        &shape,
+        WallpaperBackdrop::Transparent,
+        "split@settled",
     );
     assert!(
         shape.hit_surface(gap_x_dip, gap_y_dip).is_none(),
@@ -925,7 +989,7 @@ fn dpi_layouts_96_to_192_hit_testing_uia_and_keyboard_tab_order() {
         assert_eq!(canvas.dpi, dpi);
         assert!(canvas.width_px > 0 && canvas.height_px > 0);
 
-        let (_, _, pixels) = render_snapshot(
+        let (shape, _, pixels) = render_snapshot(
             snap,
             host.pointer,
             &theme,
@@ -933,9 +997,11 @@ fn dpi_layouts_96_to_192_hit_testing_uia_and_keyboard_tab_order() {
             WallpaperBackdrop::Transparent,
             dpi,
         );
+        assert_no_text_clipping(snap, &shape, &format!("dpi-{dpi}"));
         assert_premultiplied_and_clear_corners(
             &pixels,
             canvas,
+            &shape,
             WallpaperBackdrop::Transparent,
             &format!("dpi-{dpi}"),
         );
@@ -958,35 +1024,33 @@ fn dpi_layouts_96_to_192_hit_testing_uia_and_keyboard_tab_order() {
             );
             let cx = (rect.left + rect.right) / 2;
             let cy = (rect.top + rect.bottom) / 2;
-            assert_eq!(
-                host.hit_test(cx, cy),
-                LiquidHit::Control(
-                    snap.elements
-                        .iter()
-                        .find(|a| a.element.enabled
+            if btn.enabled {
+                let matched = snap
+                    .elements
+                    .iter()
+                    .find(|a| {
+                        a.element.enabled
                             && (a.element.action == Some(btn.action)
                                 || matches!(
                                     (a.element.id, btn.action),
                                     (ElementId::PageDot(_), Action::Card(_))
-                                )))
-                        .unwrap()
-                        .element
-                        .id,
-                    snap.elements
-                        .iter()
-                        .find(|a| a.element.enabled
-                            && (a.element.action == Some(btn.action)
-                                || matches!(
-                                    (a.element.id, btn.action),
-                                    (ElementId::PageDot(_), Action::Card(_))
-                                )))
-                        .unwrap()
-                        .element
-                        .action,
-                ),
-                "dpi {dpi}: hit_test at ({cx}, {cy}) should match {:?}",
-                btn.action
-            );
+                                ))
+                    })
+                    .unwrap();
+                assert_eq!(
+                    host.hit_test(cx, cy),
+                    LiquidHit::Control(matched.element.id, matched.element.action),
+                    "dpi {dpi}: hit_test at ({cx}, {cy}) should match {:?}",
+                    btn.action
+                );
+            } else {
+                assert_eq!(
+                    host.hit_test(cx, cy),
+                    LiquidHit::Disabled,
+                    "dpi {dpi}: disabled {:?} must hit-test as Disabled",
+                    btn.action
+                );
+            }
         }
 
         // Keyboard tab forward and backward wrap cleanly.
@@ -1103,7 +1167,7 @@ fn opaque_fallback_vs_adaptive_glass_and_wallpapers() {
     host.sync_from_controller(&ui, "09:41", true, 0.0, 144);
     let snap = host.snapshot.as_ref().unwrap();
 
-    let (_, glass_canvas, glass_px) = render_snapshot(
+    let (glass_shape, glass_canvas, glass_px) = render_snapshot(
         snap,
         host.pointer,
         &glass_theme,
@@ -1111,7 +1175,7 @@ fn opaque_fallback_vs_adaptive_glass_and_wallpapers() {
         WallpaperBackdrop::Transparent,
         144,
     );
-    let (_, opaque_canvas, opaque_px) = render_snapshot(
+    let (opaque_shape, opaque_canvas, opaque_px) = render_snapshot(
         snap,
         host.pointer,
         &opaque_theme,
@@ -1122,12 +1186,14 @@ fn opaque_fallback_vs_adaptive_glass_and_wallpapers() {
     assert_premultiplied_and_clear_corners(
         &glass_px,
         glass_canvas,
+        &glass_shape,
         WallpaperBackdrop::Transparent,
         "material-glass",
     );
     assert_premultiplied_and_clear_corners(
         &opaque_px,
         opaque_canvas,
+        &opaque_shape,
         WallpaperBackdrop::Transparent,
         "material-opaque",
     );
@@ -1140,7 +1206,7 @@ fn opaque_fallback_vs_adaptive_glass_and_wallpapers() {
     write_preview("material-glass", glass_canvas, &glass_px);
     write_preview("material-opaque", opaque_canvas, &opaque_px);
 
-    let (_, dark_canvas, dark_px) = render_snapshot(
+    let (dark_shape, dark_canvas, dark_px) = render_snapshot(
         snap,
         host.pointer,
         &glass_theme,
@@ -1148,7 +1214,7 @@ fn opaque_fallback_vs_adaptive_glass_and_wallpapers() {
         WallpaperBackdrop::DarkDesktop,
         144,
     );
-    let (_, light_canvas, light_px) = render_snapshot(
+    let (light_shape, light_canvas, light_px) = render_snapshot(
         snap,
         host.pointer,
         &glass_theme,
@@ -1159,12 +1225,14 @@ fn opaque_fallback_vs_adaptive_glass_and_wallpapers() {
     assert_premultiplied_and_clear_corners(
         &dark_px,
         dark_canvas,
+        &dark_shape,
         WallpaperBackdrop::DarkDesktop,
         "dark-wallpaper",
     );
     assert_premultiplied_and_clear_corners(
         &light_px,
         light_canvas,
+        &light_shape,
         WallpaperBackdrop::LightDesktop,
         "light-wallpaper",
     );
@@ -1259,8 +1327,7 @@ fn workspace_cards_shelf_notes_controls_completion_and_preview_exports() {
         host.sync_from_controller(ui, "09:41", true, 0.0, 144);
         let snap = host.snapshot.as_ref().unwrap();
         assert_unique_snapshot_ids(&snap.elements, name);
-        assert_no_text_clipping(snap, name);
-        let (_, canvas, pixels) = render_snapshot(
+        let (shape, canvas, pixels) = render_snapshot(
             snap,
             host.pointer,
             &theme,
@@ -1268,9 +1335,11 @@ fn workspace_cards_shelf_notes_controls_completion_and_preview_exports() {
             WallpaperBackdrop::Transparent,
             144,
         );
+        assert_no_text_clipping(snap, &shape, name);
         assert_premultiplied_and_clear_corners(
             &pixels,
             canvas,
+            &shape,
             WallpaperBackdrop::Transparent,
             name,
         );
@@ -1391,4 +1460,1058 @@ fn workspace_cards_shelf_notes_controls_completion_and_preview_exports() {
     let _ = Completion::Alert(completion_id);
     let complete_host = render_host("completion", &complete_ui);
     assert!(complete_host.scene.as_ref().unwrap().completion_glow);
+
+    // 7b. Music + Completion Alert folded card
+    let mut mc_ui = make_controller();
+    let mc_key = Key {
+        generation: 1,
+        revision: 1,
+    };
+    mc_ui.receive_live(
+        &clock,
+        Update::Snapshot(
+            mc_key,
+            Some(sample_media("Night Signal", Some("Nova Vale"))),
+        ),
+    );
+    let Artwork::Cover(mc_cov) = sample_cover() else {
+        unreachable!()
+    };
+    mc_ui.receive_live(&clock, Update::Cover(mc_key, mc_cov));
+    mc_ui
+        .model
+        .dispatch(&clock, Event::Timer(TimerAction::StartFive));
+    let mut mc_clock = FakeClock::default();
+    mc_clock.advance(std::time::Duration::from_secs(300));
+    mc_ui.model.dispatch(&mc_clock, Event::Tick);
+    let mc_host = render_host("music-completion", &mc_ui);
+    assert!(
+        mc_host
+            .snapshot
+            .as_ref()
+            .unwrap()
+            .elements
+            .iter()
+            .any(|e| e.element.id == ElementId::CompletionCheck)
+    );
+}
+
+#[test]
+fn controls_shelf_notes_hud_context_drawer_and_uia_ordering() {
+    let skin = Skin::default();
+    let theme = LiquidTheme::resolve(&skin, true);
+    let cover = sample_cover();
+    let media = sample_media("Night Signal", Some("Nova Vale"));
+    let (audio, shelf_items) = default_details();
+    let clock = FakeClock::default();
+
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    ui.receive(
+        &clock,
+        Update::Snapshot(
+            Key {
+                generation: 1,
+                revision: 1,
+            },
+            Some(media),
+        ),
+    );
+    ui.receive(
+        &clock,
+        Update::Cover(
+            Key {
+                generation: 1,
+                revision: 1,
+            },
+            match &cover {
+                Artwork::Cover(p) => p.clone(),
+                Artwork::Placeholder => unreachable!(),
+            },
+        ),
+    );
+    ui.model.dispatch(
+        &clock,
+        Event::AudioChanged {
+            status: audio,
+            notify: false,
+        },
+    );
+    ui.model.dispatch(
+        &clock,
+        Event::BrightnessChanged {
+            percent: Some(74),
+            notify: false,
+        },
+    );
+    ui.model.dispatch(
+        &clock,
+        Event::PowerChanged {
+            status: PowerStatus {
+                known: true,
+                ac: true,
+                charging: false,
+                percent: Some(88),
+            },
+            notify: false,
+        },
+    );
+    ui.model.dispatch(
+        &clock,
+        Event::StatsChanged(SystemStats {
+            cpu_pct: 18,
+            ram_pct: 52,
+            ram_used_tenths_gb: 84,
+            ram_total_tenths_gb: 160,
+        }),
+    );
+
+    // Verify HUD variants render cleanly with no clipping or fake UIA controls.
+    for (tag, hud_event) in [
+        (
+            "hud-vol",
+            Event::AudioChanged {
+                status: AudioStatus {
+                    available: true,
+                    volume: 46,
+                    muted: false,
+                    devices: Vec::new(),
+                },
+                notify: true,
+            },
+        ),
+        (
+            "hud-mute",
+            Event::AudioChanged {
+                status: AudioStatus {
+                    available: true,
+                    volume: 0,
+                    muted: true,
+                    devices: Vec::new(),
+                },
+                notify: true,
+            },
+        ),
+        (
+            "hud-bright",
+            Event::BrightnessChanged {
+                percent: Some(62),
+                notify: true,
+            },
+        ),
+        (
+            "hud-power",
+            Event::PowerChanged {
+                status: PowerStatus {
+                    known: true,
+                    ac: false,
+                    charging: false,
+                    percent: Some(64),
+                },
+                notify: true,
+            },
+        ),
+        ("hud-drop", Event::ShelfDrag(true)),
+    ] {
+        let mut hud_ui = Controller::new();
+        hud_ui.configure(true, false);
+        hud_ui.model.dispatch(&clock, hud_event);
+        assert!(matches!(
+            hud_ui.model.view(),
+            View::Hud(
+                HudKind::Volume { .. }
+                    | HudKind::Brightness { .. }
+                    | HudKind::Power { .. }
+                    | HudKind::ShelfDrop { .. }
+            )
+        ));
+        let mut host = LiquidHost::new(144);
+        host.sync_from_controller(&hud_ui, "09:41", true, 0.0, 144);
+        let snap = host.snapshot.as_ref().unwrap();
+        assert_unique_snapshot_ids(&snap.elements, tag);
+        let (shape, canvas, pixels) = render_snapshot(
+            snap,
+            host.pointer,
+            &theme,
+            &skin,
+            WallpaperBackdrop::Transparent,
+            144,
+        );
+        assert_no_text_clipping(snap, &shape, tag);
+        assert_premultiplied_and_clear_corners(
+            &pixels,
+            canvas,
+            &shape,
+            WallpaperBackdrop::Transparent,
+            tag,
+        );
+        assert!(
+            host.uia_buttons().is_empty(),
+            "{tag}: HUD must have no UIA buttons"
+        );
+    }
+
+    // Pin expanded view and verify animated transitions across Activity -> Controls -> Shelf -> Notes.
+    ui.model
+        .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+    let mut host = LiquidHost::new(144);
+    host.sync_from_controller(&ui, "09:41", true, 0.0, 144);
+
+    let mut sim_ms = 0.0;
+    for card in [Card::Controls, Card::Shelf, Card::Note, Card::Activity] {
+        ui.model.dispatch(&clock, Event::SelectCard(card));
+        host.sync_from_controller(&ui, "09:41", false, sim_ms, 144);
+        for _ in 0..8 {
+            sim_ms += 40.0;
+            host.step_frame(&skin, false, sim_ms, 144);
+            let snap = host.snapshot.as_ref().unwrap();
+            let ctx = format!("card-{card:?}@{sim_ms:.0}ms");
+            assert_unique_snapshot_ids(&snap.elements, &ctx);
+            let (shape, canvas, pixels) = render_snapshot(
+                snap,
+                host.pointer,
+                &theme,
+                &skin,
+                WallpaperBackdrop::Transparent,
+                144,
+            );
+            assert_no_text_clipping(snap, &shape, &ctx);
+            assert_premultiplied_and_clear_corners(
+                &pixels,
+                canvas,
+                &shape,
+                WallpaperBackdrop::Transparent,
+                &ctx,
+            );
+        }
+        while host.is_animating() && sim_ms < 5000.0 {
+            sim_ms += 16.0;
+            host.step_frame(&skin, false, sim_ms, 144);
+        }
+    }
+
+    // Verify Action::ContextMenu exposure & toggle on Card::Note, including IsEnabled true/false.
+    ui.model.dispatch(&clock, Event::SelectCard(Card::Note));
+    host.sync_from_controller(&ui, "09:41", true, sim_ms, 144);
+    let initial_uia = host.uia_buttons();
+    let ctx_btn = initial_uia
+        .iter()
+        .find(|(b, _)| b.action == Action::ContextMenu)
+        .expect("Action::ContextMenu must be exposed in UIA when pinned");
+    assert!(ctx_btn.0.enabled);
+    assert_eq!(ctx_btn.0.name(), "More options and navigation");
+    assert_eq!(ctx_btn.0.caption(), "More");
+    assert!(!initial_uia.iter().any(|(b, _)| matches!(
+        b.action,
+        Action::NotePaste | Action::NoteCopy | Action::NoteClear | Action::HideTen
+    )));
+
+    // Toggle open via keyboard focus activation.
+    host.set_focused(Some(ElementId::ContextMenuTrigger));
+    assert_eq!(host.focused_action(), Some(Action::ContextMenu));
+    assert_eq!(
+        host.activate_focused(),
+        Some(LiquidRelease::ToggleContextMenu)
+    );
+    assert!(host.context_open);
+    host.sync_from_controller(&ui, "09:41", true, sim_ms + 16.0, 144);
+
+    let open_empty_uia = host.uia_buttons();
+    let find_uia = |buttons: &[(super::super::panel::Button, RECT)], act: Action| {
+        buttons
+            .iter()
+            .find(|(b, _)| b.action == act)
+            .map(|(b, _)| b.enabled)
+    };
+    assert_eq!(find_uia(&open_empty_uia, Action::NotePaste), Some(true));
+    assert_eq!(find_uia(&open_empty_uia, Action::NoteCopy), Some(false));
+    assert_eq!(find_uia(&open_empty_uia, Action::NoteClear), Some(false));
+    assert_eq!(find_uia(&open_empty_uia, Action::HideTen), Some(true));
+
+    // Populate note -> NoteCopy & NoteClear become enabled in UIA.
+    ui.model.dispatch(
+        &clock,
+        Event::NoteEdit(NoteEdit::Paste("Verify UIA state".into())),
+    );
+    host.sync_from_controller(&ui, "09:41", true, sim_ms + 32.0, 144);
+    let open_filled_uia = host.uia_buttons();
+    assert_eq!(find_uia(&open_filled_uia, Action::NoteCopy), Some(true));
+    assert_eq!(find_uia(&open_filled_uia, Action::NoteClear), Some(true));
+
+    // Close context drawer via Escape helper -> drawer actions retire.
+    assert!(host.close_context_menu());
+    host.sync_from_controller(&ui, "09:41", true, sim_ms + 48.0, 144);
+    assert!(
+        !host
+            .uia_buttons()
+            .iter()
+            .any(|(b, _)| matches!(b.action, Action::NotePaste | Action::HideTen))
+    );
+
+    // Shelf UIA IsEnabled true/false checks across empty, partial, and full states.
+    ui.model.dispatch(&clock, Event::SelectCard(Card::Shelf));
+    host.sync_from_controller(&ui, "09:41", true, sim_ms + 64.0, 144);
+    let shelf_empty_uia = host.uia_buttons();
+    assert_eq!(find_uia(&shelf_empty_uia, Action::ShelfPaste), Some(true));
+    assert_eq!(find_uia(&shelf_empty_uia, Action::ShelfClear), Some(false));
+
+    ui.model.dispatch(&clock, Event::ShelfDrop(shelf_items));
+    host.sync_from_controller(&ui, "09:41", true, sim_ms + 80.0, 144);
+    let shelf_some_uia = host.uia_buttons();
+    assert_eq!(find_uia(&shelf_some_uia, Action::ShelfPaste), Some(true));
+    assert_eq!(find_uia(&shelf_some_uia, Action::ShelfClear), Some(true));
+
+    let extra: Vec<ShelfItem> = (2..SHELF_CAP)
+        .map(|i| ShelfItem {
+            name: format!("extra_{i}.txt"),
+            path: format!("C:\\Test\\extra_{i}.txt"),
+            size_bytes: 1024,
+            is_dir: false,
+        })
+        .collect();
+    ui.model.dispatch(&clock, Event::ShelfDrop(extra));
+    host.sync_from_controller(&ui, "09:41", true, sim_ms + 96.0, 144);
+    let shelf_full_uia = host.uia_buttons();
+    assert_eq!(find_uia(&shelf_full_uia, Action::ShelfPaste), Some(false));
+    assert_eq!(find_uia(&shelf_full_uia, Action::ShelfClear), Some(true));
+
+    // FocusActionPrimary must precede FocusActionSecondary in UIA and Tab order
+    // across running Focus expanded card and Completion::Alert.
+    let mut focus_ui = Controller::new();
+    focus_ui.configure(true, false);
+    focus_ui
+        .model
+        .dispatch(&clock, Event::Timer(TimerAction::Start));
+    focus_ui
+        .model
+        .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+    let mut focus_host = LiquidHost::new(144);
+    focus_host.sync_from_controller(&focus_ui, "09:41", true, 0.0, 144);
+    let focus_uia = focus_host.uia_buttons();
+    let p_idx = focus_uia
+        .iter()
+        .position(|(b, _)| b.action == Action::Timer(TimerAction::Pause))
+        .expect("Pause action in UIA");
+    let c_idx = focus_uia
+        .iter()
+        .position(|(b, _)| b.action == Action::Timer(TimerAction::Cancel))
+        .expect("Cancel action in UIA");
+    assert!(
+        p_idx < c_idx,
+        "FocusActionPrimary (Pause) must precede FocusActionSecondary (Cancel) in UIA ({p_idx} vs {c_idx})"
+    );
+    assert_eq!(
+        focus_host.tab_elements(None, false),
+        Some(ElementId::FocusActionPrimary)
+    );
+    assert_eq!(
+        focus_host.tab_elements(Some(ElementId::FocusActionPrimary), false),
+        Some(ElementId::FocusActionSecondary)
+    );
+
+    let mut comp_ui = Controller::new();
+    comp_ui.configure(true, false);
+    comp_ui
+        .model
+        .dispatch(&clock, Event::Timer(TimerAction::StartFive));
+    let mut comp_clock = FakeClock::default();
+    comp_clock.advance(Duration::from_secs(300));
+    let cid = comp_ui
+        .model
+        .dispatch(&comp_clock, Event::Tick)
+        .expect("completion id");
+    let mut comp_host = LiquidHost::new(144);
+    comp_host.sync_from_controller(&comp_ui, "09:41", true, 0.0, 144);
+    let comp_uia = comp_host.uia_buttons();
+    let done_idx = comp_uia
+        .iter()
+        .position(|(b, _)| b.action == Action::Timer(TimerAction::Done(cid)))
+        .expect("Done action in UIA");
+    let ext_idx = comp_uia
+        .iter()
+        .position(|(b, _)| b.action == Action::Timer(TimerAction::Extend(cid)))
+        .expect("Extend action in UIA");
+    assert!(
+        done_idx < ext_idx,
+        "FocusActionPrimary (Done) must precede FocusActionSecondary (+5 min) in UIA ({done_idx} vs {ext_idx})"
+    );
+}
+
+#[test]
+fn honest_non_fake_sliders_and_controls_contract() {
+    let skin = Skin::default();
+    let cover = sample_cover();
+    let media = sample_media("Night Signal", Some("Nova Vale"));
+    let (audio, _) = default_details();
+    let clock = FakeClock::default();
+
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    ui.receive(
+        &clock,
+        Update::Snapshot(
+            Key {
+                generation: 1,
+                revision: 1,
+            },
+            Some(media),
+        ),
+    );
+    ui.receive(
+        &clock,
+        Update::Cover(
+            Key {
+                generation: 1,
+                revision: 1,
+            },
+            match &cover {
+                Artwork::Cover(p) => p.clone(),
+                Artwork::Placeholder => unreachable!(),
+            },
+        ),
+    );
+    ui.model.dispatch(
+        &clock,
+        Event::TimelineChanged(Some(MediaTimeline {
+            position_ms: 48_000,
+            duration_ms: 210_000,
+            seekable: true,
+        })),
+    );
+    ui.model.dispatch(
+        &clock,
+        Event::AudioChanged {
+            status: audio,
+            notify: false,
+        },
+    );
+    ui.model.dispatch(
+        &clock,
+        Event::BrightnessChanged {
+            percent: Some(74),
+            notify: false,
+        },
+    );
+    ui.model
+        .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+
+    let mut host = LiquidHost::new(144);
+    host.sync_from_controller(&ui, "09:41", true, 0.0, 144);
+    let snap = host.snapshot.as_ref().unwrap();
+    let canvas = host.canvas.unwrap();
+    let progress = snap
+        .elements
+        .iter()
+        .find(|a| a.element.id == ElementId::MediaProgress)
+        .expect("MediaProgress present");
+    assert_eq!(progress.element.action, None);
+    assert!(!progress.element.enabled);
+    assert!(matches!(
+        progress.element.kind,
+        ElementKind::Slider { thumb: false, .. }
+    ));
+    let p_rect = progress
+        .bounds
+        .to_px_rect(canvas.origin_dip[0], canvas.origin_dip[1], canvas.dpi);
+    assert_eq!(
+        host.hit_test(
+            (p_rect.left + p_rect.right) / 2,
+            (p_rect.top + p_rect.bottom) / 2
+        ),
+        LiquidHit::Body(BubbleAssignment::Primary),
+        "unbacked MediaProgress must not produce Control hit / IDC_HAND"
+    );
+    assert!(
+        !host
+            .uia_buttons()
+            .iter()
+            .any(|(b, _)| b.action == Action::Seek)
+    );
+
+    // Switch to Card::Controls and verify unbacked meters vs real OpenMixer/OpenBluetooth.
+    ui.model.dispatch(&clock, Event::SelectCard(Card::Controls));
+    host.sync_from_controller(&ui, "09:41", true, 16.0, 144);
+    let ctrl_snap = host.snapshot.as_ref().unwrap();
+    let ctrl_canvas = host.canvas.unwrap();
+
+    let find_el = |id: ElementId| {
+        ctrl_snap
+            .elements
+            .iter()
+            .find(|a| a.element.id == id)
+            .unwrap_or_else(|| panic!("missing {id:?}"))
+    };
+    let mute = find_el(ElementId::ControlMute);
+    let vol = find_el(ElementId::ControlVolume);
+    let bright_icon = find_el(ElementId::ControlBrightnessIcon);
+    let bright = find_el(ElementId::ControlBrightness);
+    let dev0 = find_el(ElementId::ControlDevice(0));
+    let mixer = find_el(ElementId::ControlMixer);
+    let bt = find_el(ElementId::ControlBluetooth);
+
+    for unbacked in [mute, vol, bright, dev0] {
+        assert_eq!(
+            unbacked.element.action, None,
+            "{:?} must emit action: None",
+            unbacked.element.id
+        );
+        assert!(
+            !unbacked.element.enabled,
+            "{:?} must emit enabled: false",
+            unbacked.element.id
+        );
+        let r = unbacked.bounds.to_px_rect(
+            ctrl_canvas.origin_dip[0],
+            ctrl_canvas.origin_dip[1],
+            ctrl_canvas.dpi,
+        );
+        assert_eq!(
+            host.hit_test((r.left + r.right) / 2, (r.top + r.bottom) / 2),
+            LiquidHit::Body(BubbleAssignment::Primary),
+            "unbacked {:?} must hit-test as Body, not Control",
+            unbacked.element.id
+        );
+    }
+    assert!(matches!(
+        vol.element.kind,
+        ElementKind::Slider { thumb: false, .. }
+    ));
+    assert!(matches!(
+        bright.element.kind,
+        ElementKind::Slider { thumb: false, .. }
+    ));
+    assert!(
+        (vol.bounds.x - bright.bounds.x).abs() < 0.5,
+        "Volume ({}) and Brightness ({}) sliders must align horizontally",
+        vol.bounds.x,
+        bright.bounds.x
+    );
+    assert!(
+        (mute.bounds.x - bright_icon.bounds.x).abs() < 0.5,
+        "Mute ({}) and BrightnessIcon ({}) must align in icon column",
+        mute.bounds.x,
+        bright_icon.bounds.x
+    );
+
+    for (real, expected_act) in [(mixer, Action::OpenMixer), (bt, Action::OpenBluetooth)] {
+        assert_eq!(real.element.action, Some(expected_act));
+        assert!(real.element.enabled);
+        let r = real.bounds.to_px_rect(
+            ctrl_canvas.origin_dip[0],
+            ctrl_canvas.origin_dip[1],
+            ctrl_canvas.dpi,
+        );
+        assert_eq!(
+            host.hit_test((r.left + r.right) / 2, (r.top + r.bottom) / 2),
+            LiquidHit::Control(real.element.id, Some(expected_act))
+        );
+        assert!(
+            host.uia_buttons()
+                .iter()
+                .any(|(b, _)| b.action == expected_act && b.enabled)
+        );
+    }
+    let _ = skin;
+}
+
+#[test]
+fn sync_pointer_only_host_clear_and_skin_delay_wiring() {
+    let skin = Skin::default();
+    let cover = sample_cover();
+    let media = sample_media("Night Signal", Some("Nova Vale"));
+    let (audio, _) = default_details();
+    let clock = FakeClock::default();
+
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    ui.receive(
+        &clock,
+        Update::Snapshot(
+            Key {
+                generation: 1,
+                revision: 1,
+            },
+            Some(media),
+        ),
+    );
+    ui.receive(
+        &clock,
+        Update::Cover(
+            Key {
+                generation: 1,
+                revision: 1,
+            },
+            match &cover {
+                Artwork::Cover(p) => p.clone(),
+                Artwork::Placeholder => unreachable!(),
+            },
+        ),
+    );
+    ui.model.dispatch(
+        &clock,
+        Event::AudioChanged {
+            status: audio,
+            notify: false,
+        },
+    );
+    ui.model
+        .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+
+    let mut host = LiquidHost::new(144);
+    host.sync_from_controller(&ui, "09:41", true, 0.0, 144);
+    let scene = host.scene.as_ref().unwrap().clone();
+    let mut physics = PhysicsEngine::new();
+    physics.sync(&scene, PointerState::default(), &skin, true, 0.0);
+    let mut snap = physics.snapshot();
+    let cap_before = snap.elements.capacity();
+    let ptr_before = snap.elements.as_ptr();
+    let len_before = snap.elements.len();
+
+    let play_el = scene
+        .elements
+        .iter()
+        .find(|e| e.id == ElementId::MediaPlayback)
+        .unwrap();
+    let hover_ptr = PointerState {
+        inside_canvas: true,
+        scene_pos: [play_el.bounds.cx(), play_el.bounds.cy()],
+        proximity: 0.85,
+        hover_zone: HoverZone::Primary,
+        hot: Some(ElementId::MediaPlayback),
+        pressed: Some(ElementId::MediaPlayback),
+        focused: Some(ElementId::MediaPlayback),
+    };
+    physics.sync_pointer_only(hover_ptr, &skin, false, 16.0);
+    for step in 2..=12 {
+        physics.step(f64::from(step) * 16.0, &skin, false);
+        physics.snapshot_into(&mut snap);
+        assert_eq!(snap.elements.capacity(), cap_before);
+        assert_eq!(snap.elements.as_ptr(), ptr_before);
+        assert_eq!(snap.elements.len(), len_before);
+    }
+    assert!(snap.hover_ack > 0.85);
+    assert!(snap.proximity_glow > 0.0);
+    let pressed_track = snap
+        .elements
+        .iter()
+        .find(|a| a.element.id == ElementId::MediaPlayback)
+        .unwrap();
+    assert!(pressed_track.press_compression > 0.8);
+
+    // LiquidHost pointer hover + press + clear() hysteresis/cache purge.
+    let canvas = host.canvas.unwrap();
+    let px = dip_to_px(play_el.bounds.cx() - canvas.origin_dip[0], canvas.dpi).round() as i32;
+    let py = dip_to_px(play_el.bounds.cy() - canvas.origin_dip[1], canvas.dpi).round() as i32;
+    assert!(host.update_pointer(px, py, true, &skin));
+    assert_eq!(host.pointer.hot, Some(ElementId::MediaPlayback));
+    assert!(host.press(px, py).is_some());
+    host.context_open = true;
+    assert!(!host.hysteresis.last_title.is_empty());
+    assert!(host.hysteresis.title_width_dip > 0.0);
+
+    host.clear();
+    assert!(host.scene.is_none());
+    assert!(host.snapshot.is_none());
+    assert!(host.shape.is_none());
+    assert!(host.canvas.is_none());
+    assert!(!host.context_open);
+    assert!(!host.is_visible());
+    assert!(!host.is_animating());
+    assert_eq!(host.pointer.hot, None);
+    assert_eq!(host.pointer.pressed, None);
+    assert_eq!(host.pointer.focused, None);
+    assert!(!host.pointer.inside_canvas);
+    assert_eq!(host.pointer.hover_zone, HoverZone::None);
+    assert!(host.hysteresis.last_title.is_empty());
+    assert_eq!(host.hysteresis.title_width_dip, 0.0);
+    assert!(host.hysteresis.last_artist.is_empty());
+    assert_eq!(host.hysteresis.artist_width_dip, 0.0);
+
+    // Verify TOML skin hover_delay & collapse_delay drive interaction timers.
+    let custom_toml = format!(
+        "{}\n[interaction]\nhover_delay = 120\ncollapse_delay = 180\n",
+        Preset::Obsidian.source()
+    );
+    let custom_skin = Skin::parse(&custom_toml).unwrap();
+    assert_eq!(custom_skin.interaction.hover_delay, 120);
+    assert_eq!(custom_skin.interaction.collapse_delay, 180);
+
+    let mut delay_clock = FakeClock::default();
+    let mut delay_ui = Controller::new();
+    delay_ui.configure(true, false);
+    delay_ui.appearance.skin = custom_skin;
+    delay_ui.refresh("09:41");
+
+    delay_ui
+        .model
+        .dispatch(&delay_clock, Event::Pointer(Pointer::Enter));
+    assert_eq!(
+        delay_ui.model.next_deadline(),
+        Some(Duration::from_millis(120))
+    );
+    delay_clock.advance(Duration::from_millis(119));
+    delay_ui.model.dispatch(&delay_clock, Event::Tick);
+    assert!(!matches!(delay_ui.model.view(), View::Expanded { .. }));
+    delay_clock.advance(Duration::from_millis(1));
+    delay_ui.model.dispatch(&delay_clock, Event::Tick);
+    assert!(matches!(delay_ui.model.view(), View::Expanded { .. }));
+
+    delay_ui
+        .model
+        .dispatch(&delay_clock, Event::Pointer(Pointer::Leave));
+    assert_eq!(
+        delay_ui.model.next_deadline(),
+        Some(Duration::from_millis(300))
+    );
+    delay_clock.advance(Duration::from_millis(179));
+    delay_ui.model.dispatch(&delay_clock, Event::Tick);
+    assert!(matches!(delay_ui.model.view(), View::Expanded { .. }));
+    delay_clock.advance(Duration::from_millis(1));
+    delay_ui.model.dispatch(&delay_clock, Event::Tick);
+    assert_eq!(delay_ui.model.view(), View::Idle);
+}
+
+#[test]
+fn high_dpi_175_200_monochrome_light_and_micro_state_exports() {
+    let obsidian = Skin::default();
+    let mono = Skin::parse(Preset::Monochrome.source()).unwrap();
+    let mono_theme = LiquidTheme::resolve(&mono, true);
+    let light_theme = LiquidTheme::resolve(&obsidian, true);
+    assert!(mono_theme.opaque_fallback);
+    assert_eq!(mono_theme.opacity, 1.0);
+
+    let cover = sample_cover();
+    let media = sample_media("Night Signal", Some("Nova Vale"));
+    let (audio, shelf_items) = default_details();
+    let clock = FakeClock::default();
+
+    let make_state_controller = || {
+        let mut ui = Controller::new();
+        ui.configure(true, false);
+        ui.receive(
+            &clock,
+            Update::Snapshot(
+                Key {
+                    generation: 1,
+                    revision: 1,
+                },
+                Some(media.clone()),
+            ),
+        );
+        ui.receive(
+            &clock,
+            Update::Cover(
+                Key {
+                    generation: 1,
+                    revision: 1,
+                },
+                match &cover {
+                    Artwork::Cover(p) => p.clone(),
+                    Artwork::Placeholder => unreachable!(),
+                },
+            ),
+        );
+        ui.model.dispatch(
+            &clock,
+            Event::AudioChanged {
+                status: audio.clone(),
+                notify: false,
+            },
+        );
+        ui.model.dispatch(
+            &clock,
+            Event::BrightnessChanged {
+                percent: Some(74),
+                notify: false,
+            },
+        );
+        ui.model.dispatch(
+            &clock,
+            Event::PowerChanged {
+                status: PowerStatus {
+                    known: true,
+                    ac: true,
+                    charging: false,
+                    percent: Some(88),
+                },
+                notify: false,
+            },
+        );
+        ui.model.dispatch(
+            &clock,
+            Event::StatsChanged(SystemStats {
+                cpu_pct: 18,
+                ram_pct: 52,
+                ram_used_tenths_gb: 84,
+                ram_total_tenths_gb: 160,
+            }),
+        );
+        ui.model.dispatch(
+            &clock,
+            Event::TimelineChanged(Some(MediaTimeline {
+                position_ms: 52_000,
+                duration_ms: 215_000,
+                seekable: true,
+            })),
+        );
+        ui
+    };
+
+    // 1. High-DPI 175% (168) and 200% (192) previews + UIA/Tab verification.
+    for (dpi, name) in [(168, "preview-175"), (192, "preview-200")] {
+        let mut ui = make_state_controller();
+        ui.model
+            .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+        let mut host = LiquidHost::new(dpi);
+        host.sync_from_controller(&ui, "09:41", true, 0.0, dpi);
+        let snap = host.snapshot.as_ref().unwrap();
+        let (shape, canvas, pixels) = render_snapshot(
+            snap,
+            host.pointer,
+            &light_theme,
+            &obsidian,
+            WallpaperBackdrop::Transparent,
+            dpi,
+        );
+        assert_no_text_clipping(snap, &shape, name);
+        assert_premultiplied_and_clear_corners(
+            &pixels,
+            canvas,
+            &shape,
+            WallpaperBackdrop::Transparent,
+            name,
+        );
+        assert!(!host.uia_buttons().is_empty());
+        write_preview(name, canvas, &pixels);
+    }
+
+    // Helper generating all 8 core states for Monochrome opaque & Light Desktop overviews.
+    let render_eight_states =
+        |prefix: &str, skin_ref: &Skin, theme_ref: &LiquidTheme, backdrop: WallpaperBackdrop| {
+            let export_one = |suffix: &str, ui: &mut Controller| {
+                ui.appearance.skin = skin_ref.clone();
+                let mut host = LiquidHost::new(144);
+                host.sync_from_controller(ui, "09:41", true, 0.0, 144);
+                let snap = host.snapshot.as_ref().unwrap();
+                let tag = format!("{prefix}-{suffix}");
+                assert_unique_snapshot_ids(&snap.elements, &tag);
+                let (shape, canvas, pixels) =
+                    render_snapshot(snap, host.pointer, theme_ref, skin_ref, backdrop, 144);
+                assert_no_text_clipping(snap, &shape, &tag);
+                assert_premultiplied_and_clear_corners(&pixels, canvas, &shape, backdrop, &tag);
+                write_preview(&tag, canvas, &pixels);
+            };
+
+            let mut dormant = Controller::new();
+            dormant.configure(true, false);
+            export_one("1-dormant", &mut dormant);
+
+            let mut compact = make_state_controller();
+            export_one("2-compact-music", &mut compact);
+
+            let mut expanded = make_state_controller();
+            expanded
+                .model
+                .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+            export_one("3-expanded-music", &mut expanded);
+
+            let mut split = make_state_controller();
+            split
+                .model
+                .dispatch(&clock, Event::Timer(TimerAction::Start));
+            export_one("4-split-music-focus", &mut split);
+
+            let mut controls = make_state_controller();
+            controls
+                .model
+                .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+            controls
+                .model
+                .dispatch(&clock, Event::SelectCard(Card::Controls));
+            export_one("5-controls", &mut controls);
+
+            let mut shelf = make_state_controller();
+            shelf
+                .model
+                .dispatch(&clock, Event::ShelfDrop(shelf_items.clone()));
+            export_one("6-shelf", &mut shelf);
+
+            let mut notes = make_state_controller();
+            notes
+                .model
+                .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+            notes.model.dispatch(&clock, Event::SelectCard(Card::Note));
+            notes.model.dispatch(&clock, Event::NoteFocus(true));
+            notes.model.dispatch(
+                &clock,
+                Event::NoteEdit(NoteEdit::Paste(
+                    "Ship Liquid Glass refraction pass.\nVerify high-DPI contact sheet.".into(),
+                )),
+            );
+            export_one("7-notes", &mut notes);
+
+            let mut complete = Controller::new();
+            complete.configure(true, false);
+            complete
+                .model
+                .dispatch(&clock, Event::Timer(TimerAction::StartFive));
+            let mut c_clock = FakeClock::default();
+            c_clock.advance(Duration::from_secs(300));
+            let _ = complete.model.dispatch(&c_clock, Event::Tick);
+            export_one("8-completion", &mut complete);
+        };
+
+    render_eight_states("mono", &mono, &mono_theme, WallpaperBackdrop::Transparent);
+    render_eight_states(
+        "light",
+        &obsidian,
+        &light_theme,
+        WallpaperBackdrop::LightDesktop,
+    );
+
+    // Micro-states: open context drawer, shelf drag-receptive, hover+focus ring, volume HUD.
+    let mut ctx_ui = make_state_controller();
+    ctx_ui
+        .model
+        .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+    ctx_ui.model.dispatch(&clock, Event::SelectCard(Card::Note));
+    ctx_ui.model.dispatch(
+        &clock,
+        Event::NoteEdit(NoteEdit::Paste("Context drawer actions".into())),
+    );
+    let mut ctx_host = LiquidHost::new(144);
+    ctx_host.sync_from_controller(&ctx_ui, "09:41", true, 0.0, 144);
+    ctx_host.context_open = true;
+    ctx_host.sync_from_controller(&ctx_ui, "09:41", true, 0.0, 144);
+    let ctx_snap = ctx_host.snapshot.as_ref().unwrap();
+    assert!(
+        ctx_snap
+            .elements
+            .iter()
+            .any(|e| e.element.id == ElementId::ContextHide),
+        "open context drawer must expose ContextHide + note clipboard controls"
+    );
+    let (ctx_shape, ctx_canvas, ctx_px) = render_snapshot(
+        ctx_snap,
+        ctx_host.pointer,
+        &light_theme,
+        &obsidian,
+        WallpaperBackdrop::Transparent,
+        144,
+    );
+    assert_no_text_clipping(ctx_snap, &ctx_shape, "micro-context-drawer");
+    assert_premultiplied_and_clear_corners(
+        &ctx_px,
+        ctx_canvas,
+        &ctx_shape,
+        WallpaperBackdrop::Transparent,
+        "micro-context-drawer",
+    );
+    write_preview("micro-context-drawer", ctx_canvas, &ctx_px);
+
+    let mut drop_ui = make_state_controller();
+    drop_ui.model.dispatch(&clock, Event::ShelfDrag(true));
+    let mut drop_host = LiquidHost::new(144);
+    drop_host.sync_from_controller(&drop_ui, "09:41", true, 0.0, 144);
+    let drop_snap = drop_host.snapshot.as_ref().unwrap();
+    let (drop_shape, drop_canvas, drop_px) = render_snapshot(
+        drop_snap,
+        drop_host.pointer,
+        &light_theme,
+        &obsidian,
+        WallpaperBackdrop::Transparent,
+        144,
+    );
+    assert_no_text_clipping(drop_snap, &drop_shape, "micro-shelf-drop");
+    assert_premultiplied_and_clear_corners(
+        &drop_px,
+        drop_canvas,
+        &drop_shape,
+        WallpaperBackdrop::Transparent,
+        "micro-shelf-drop",
+    );
+    write_preview("micro-shelf-drop", drop_canvas, &drop_px);
+
+    let mut hover_ui = make_state_controller();
+    hover_ui
+        .model
+        .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+    let mut hover_host = LiquidHost::new(144);
+    hover_host.sync_from_controller(&hover_ui, "09:41", true, 0.0, 144);
+    let hover_canvas = hover_host.canvas.unwrap();
+    let play_bounds = hover_host
+        .snapshot
+        .as_ref()
+        .unwrap()
+        .elements
+        .iter()
+        .find(|a| a.element.id == ElementId::MediaPlayback)
+        .unwrap()
+        .bounds;
+    let hx = dip_to_px(
+        play_bounds.cx() - hover_canvas.origin_dip[0],
+        hover_canvas.dpi,
+    )
+    .round() as i32;
+    let hy = dip_to_px(
+        play_bounds.cy() - hover_canvas.origin_dip[1],
+        hover_canvas.dpi,
+    )
+    .round() as i32;
+    hover_host.update_pointer(hx, hy, true, &obsidian);
+    hover_host.set_focused(Some(ElementId::FocusActionPrimary));
+    hover_host.sync_pointer(&obsidian, true, 16.0);
+    let hover_snap = hover_host.snapshot.as_ref().unwrap();
+    let (hover_shape, hover_c, hover_px) = render_snapshot(
+        hover_snap,
+        hover_host.pointer,
+        &light_theme,
+        &obsidian,
+        WallpaperBackdrop::Transparent,
+        144,
+    );
+    assert_no_text_clipping(hover_snap, &hover_shape, "micro-hover-focus");
+    assert_premultiplied_and_clear_corners(
+        &hover_px,
+        hover_c,
+        &hover_shape,
+        WallpaperBackdrop::Transparent,
+        "micro-hover-focus",
+    );
+    write_preview("micro-hover-focus", hover_c, &hover_px);
+
+    let mut hud_ui = Controller::new();
+    hud_ui.configure(true, false);
+    hud_ui.model.dispatch(
+        &clock,
+        Event::AudioChanged {
+            status: AudioStatus {
+                available: true,
+                volume: 62,
+                muted: false,
+                devices: Vec::new(),
+            },
+            notify: true,
+        },
+    );
+    let mut hud_host = LiquidHost::new(144);
+    hud_host.sync_from_controller(&hud_ui, "09:41", true, 0.0, 144);
+    let hud_snap = hud_host.snapshot.as_ref().unwrap();
+    let (hud_shape, hud_canvas, hud_px) = render_snapshot(
+        hud_snap,
+        hud_host.pointer,
+        &light_theme,
+        &obsidian,
+        WallpaperBackdrop::Transparent,
+        144,
+    );
+    assert_no_text_clipping(hud_snap, &hud_shape, "micro-hud-volume");
+    assert_premultiplied_and_clear_corners(
+        &hud_px,
+        hud_canvas,
+        &hud_shape,
+        WallpaperBackdrop::Transparent,
+        "micro-hud-volume",
+    );
+    write_preview("micro-hud-volume", hud_canvas, &hud_px);
 }

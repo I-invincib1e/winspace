@@ -545,6 +545,14 @@ impl Skin {
             self.duration
         }
     }
+
+    pub fn hover_delay(&self) -> Duration {
+        Duration::from_millis(self.interaction.hover_delay)
+    }
+
+    pub fn collapse_delay(&self) -> Duration {
+        Duration::from_millis(self.interaction.collapse_delay)
+    }
 }
 
 #[cfg(test)]

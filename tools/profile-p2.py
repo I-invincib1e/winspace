@@ -1,6 +1,7 @@
-"""Phase 2 CPU, memory, allocation, GDI handle, and animation profiler.
+"""Phase 2 / Phase 3 CPU, memory, allocation, GDI handle, and animation profiler.
 Runs on Windows using Python 3 stdlib + Win32 ctypes (no third-party deps).
 Zero personal data is read or emitted; track changes use synthetic payloads.
+Supports both legacy (`0.1` / `--cards`) and `--liquid` profiling modes.
 """
 
 import argparse
@@ -109,6 +110,45 @@ class DISPLAY_DEVICEW(c.Structure):
     ]
 
 
+def enumerate_gpus():
+    """Merge active display adapters with WDDM discrete GPUs from the Display class registry."""
+    gpus = []
+    seen = set()
+
+    def add_gpu(name):
+        cleaned = (name or "").strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            gpus.append(cleaned)
+
+    dd = DISPLAY_DEVICEW(cb=c.sizeof(DISPLAY_DEVICEW))
+    i = 0
+    while u.EnumDisplayDevicesW(None, i, c.byref(dd), 0):
+        if dd.StateFlags & 1:
+            add_gpu(dd.DeviceString)
+        i += 1
+
+    class_path = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, class_path) as key:
+            idx = 0
+            while True:
+                try:
+                    sub = winreg.EnumKey(key, idx)
+                    idx += 1
+                except OSError:
+                    break
+                try:
+                    with winreg.OpenKey(key, sub) as subkey:
+                        desc, _ = winreg.QueryValueEx(subkey, "DriverDesc")
+                        add_gpu(desc)
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return gpus
+
+
 def host_environment():
     cpu_name = "unknown"
     try:
@@ -139,13 +179,8 @@ def host_environment():
 
     dm = DEVMODEW(dmSize=c.sizeof(DEVMODEW))
     u.EnumDisplaySettingsW(None, -1, c.byref(dm))
-    dd = DISPLAY_DEVICEW(cb=c.sizeof(DISPLAY_DEVICEW))
-    gpus = []
-    i = 0
-    while u.EnumDisplayDevicesW(None, i, c.byref(dd), 0):
-        if dd.StateFlags & 1:
-            gpus.append(dd.DeviceString)
-        i += 1
+    gpus = enumerate_gpus()
+    discrete_gpus = [g for g in gpus if any(tag in g.upper() for tag in ("NVIDIA", "RTX", "GTX", "ARC", "RX "))]
 
     animate = w.BOOL(0)
     u.SystemParametersInfoW(0x1042, 0, c.byref(animate), 0)  # SPI_GETCLIENTAREAANIMATION
@@ -167,6 +202,7 @@ def host_environment():
         dpi=dpi,
         scale_pct=round(dpi * 100 / 96),
         gpus=gpus,
+        discrete_gpu=discrete_gpus[0] if discrete_gpus else None,
         power_scheme=power,
         client_area_animation=bool(animate.value),
     )
@@ -267,15 +303,23 @@ class ProcessMonitor:
 
 
 PROFILE_COLS = []
+VIEW_IDLE = 1
+VIEW_MUSIC = 2
+VIEW_FOCUS = 3
+VIEW_MUSIC_AND_FOCUS = 4
+VIEW_EXPANDED = 5
 
 
 class IslandRunner:
-    def __init__(self, exe: Path, profile=True, stdin_mode=True, *, cards=False):
+    def __init__(self, exe: Path, profile=True, stdin_mode=True, *, cards=False, liquid=False):
         self.exe = exe
         self.profile = profile
+        self.liquid = liquid
         self.tempdir = tempfile.TemporaryDirectory(prefix="inv-p2-")
         args = [str(exe), "--test-desktop", "--trace-frames"]
-        if cards:
+        if liquid:
+            args.append("--liquid")
+        elif cards:
             args.append("--cards")
         if profile:
             args.append("--profile")
@@ -335,21 +379,30 @@ class IslandRunner:
         with self.lock:
             return self.frames[-1] if self.frames else None
 
-    def settled(self, start, width):
+    def settled(self, start, width=None, *, view=None, dpi=None):
         # The frame timestamp precedes UIA publication and the profile line.
         # Wait for both or we can lose the cost of the last (largest) frame.
         with self.lock:
-            return (
-                len(self.frames) > start
-                and self.frames[-1][3] == 0
-                and self.frames[-1][1] == width
-                and (not self.profile or len(self.profiles) == len(self.frames))
-            )
+            if len(self.frames) <= start:
+                return False
+            if self.frames[-1][3] != 0:
+                return False
+            if self.profile and len(self.profiles) != len(self.frames):
+                return False
+            if not self.liquid and width is not None and self.frames[-1][1] != width:
+                return False
+            if self.profile:
+                p = self.profiles[-1]
+                if view is not None and p["view"] != view:
+                    return False
+                if dpi is not None and p["dpi"] != dpi:
+                    return False
+            return True
 
-    def wait_layout(self, command, width):
+    def wait_layout(self, command, width=None, *, view=None, dpi=None):
         start, _ = self.counts()
         self.send(command)
-        wait_for(lambda: self.settled(start, width))
+        wait_for(lambda: self.settled(start, width, view=view, dpi=dpi))
 
     def close(self):
         try:
@@ -426,6 +479,19 @@ def summarize_profiles(profs):
         vals = [p[key] for p in profs if key in p]
         if vals:
             out[key] = summarize(vals)
+    if "total_us" in out:
+        total_ms_vals = [p["total_us"] / 1000.0 for p in profs if "total_us" in p]
+        out["total_ms"] = summarize(total_ms_vals)
+        over = sum(v > 6.944 for v in total_ms_vals)
+        out["over_6_94_ms"] = dict(
+            count=over,
+            total=len(total_ms_vals),
+            pct=round(100.0 * over / max(len(total_ms_vals), 1), 2),
+        )
+    if "raster_us" in out:
+        out["raster_ms"] = summarize([p["raster_us"] / 1000.0 for p in profs if "raster_us" in p])
+    if "alloc_b" in out:
+        out["alloc_kb"] = summarize([p["alloc_b"] / 1024.0 for p in profs if "alloc_b" in p])
     return out
 
 
@@ -436,18 +502,30 @@ def interval_stats(traces):
     if not intervals:
         return {}
     s = sorted(intervals)
+    over_6_94 = sum(dt > 6.944 for dt in s)
     return dict(
         intervals=len(s),
         median_ms=round(statistics.median(s), 3),
         mean_ms=round(statistics.fmean(s), 3),
         p95_ms=round(pct(s, 0.95), 3),
         max_ms=round(s[-1], 3),
+        over_6_94_ms=over_6_94,
+        over_6_94_pct=round(100.0 * over_6_94 / len(s), 2),
         over_16_7_ms=sum(dt > 16.7 for dt in s),
         over_33_ms=sum(dt > 33.0 for dt in s),
     )
 
 
-def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w: int, use_stdin=False):
+def run_open_close(
+    runner: IslandRunner,
+    cycles: int,
+    compact_w: int,
+    expanded_w: int,
+    use_stdin=False,
+    *,
+    compact_view: int = VIEW_IDLE,
+    expanded_view: int = VIEW_EXPANDED,
+):
     traces = []
     profs = []
     mem_samples = []
@@ -462,7 +540,11 @@ def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w
             else:
                 body_click(runner.hwnd, runner.proc)
             target_w = expanded_w if expand else compact_w
-            wait_for(lambda: runner.settled(f0, target_w), timeout=3.0)
+            target_v = expanded_view if expand else compact_view
+            if runner.liquid:
+                wait_for(lambda: runner.settled(f0, view=target_v), timeout=3.0)
+            else:
+                wait_for(lambda: runner.settled(f0, target_w), timeout=3.0)
             f_slice, p_slice = runner.slice_frames(f0, p0)
             traces.append(f_slice)
             profs.extend(p_slice)
@@ -472,9 +554,24 @@ def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w
     elapsed = clock() - t0
     cpu_delta = runner.mon.cpu_seconds() - cpu0
     mem_samples.append(runner.mon.sample())
+    if runner.liquid:
+        settled_expanded = [p for p in profs if p["anim"] == 0 and p["view"] == expanded_view]
+        settled_compact = [p for p in profs if p["anim"] == 0 and p["view"] == compact_view]
+        expanded_heights = sorted(
+            {round(p["h_px"] * 96 / p["dpi"]) - 40 for p in settled_expanded}
+        )
+    else:
+        settled_expanded = [
+            p for p in profs if p["anim"] == 0 and round(p["w_px"] * 96 / p["dpi"]) == expanded_w
+        ]
+        settled_compact = [
+            p for p in profs if p["anim"] == 0 and round(p["w_px"] * 96 / p["dpi"]) == compact_w
+        ]
+        expanded_heights = sorted({trace[-1][2] for trace in traces[::2]})
     return dict(
         cycles=cycles,
-        expanded_heights_dip=sorted({trace[-1][2] for trace in traces[::2]}),
+        liquid=runner.liquid,
+        expanded_heights_dip=expanded_heights,
         dpi_values=sorted({p["dpi"] for p in profs}),
         cover_frames=sum(p["cover"] for p in profs),
         elapsed_s=round(elapsed, 3),
@@ -483,12 +580,8 @@ def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w
         motion=interval_stats(traces),
         phases=summarize_profiles(profs),
         anim_phases=summarize_profiles([p for p in profs if p["reason"] == 1]),
-        settled_expanded_phases=summarize_profiles(
-            [p for p in profs if p["anim"] == 0 and round(p["w_px"] * 96 / p["dpi"]) == expanded_w]
-        ),
-        settled_compact_phases=summarize_profiles(
-            [p for p in profs if p["anim"] == 0 and round(p["w_px"] * 96 / p["dpi"]) == compact_w]
-        ),
+        settled_expanded_phases=summarize_profiles(settled_expanded),
+        settled_compact_phases=summarize_profiles(settled_compact),
         mem_before=mem_samples[0],
         mem_after=mem_samples[-1],
         uss_series=[round(m["uss_mib"], 3) for m in mem_samples if m["uss_mib"] is not None],
@@ -498,39 +591,53 @@ def run_open_close(runner: IslandRunner, cycles: int, compact_w: int, expanded_w
 
 
 def measure_cover(runner, dpi, cycles):
-    runner.wait_layout(f"dpi {dpi}", 264)
-    trial = run_open_close(runner, cycles, 264, 372, use_stdin=True)
+    if runner.liquid:
+        runner.wait_layout(f"dpi {dpi}", view=VIEW_MUSIC_AND_FOCUS, dpi=dpi)
+    else:
+        runner.wait_layout(f"dpi {dpi}", 264)
+    trial = run_open_close(
+        runner,
+        cycles,
+        264,
+        372,
+        use_stdin=True,
+        compact_view=VIEW_MUSIC_AND_FOCUS,
+        expanded_view=VIEW_EXPANDED,
+    )
     if trial["dpi_values"] != [dpi]:
-        raise RuntimeError(f"Unexpected DPI during {dpi} trial")
+        raise RuntimeError(f"Unexpected DPI during {dpi} trial: {trial['dpi_values']}")
     if trial["cover_frames"] != trial["phases"]["total_us"]["n"]:
         raise RuntimeError(f"Missing cover at {dpi} DPI")
     return trial
 
 
-def compare_renderers(before, after, environment, *, compare_cards=False):
+def compare_renderers(before, after, environment, *, compare_cards=False, compare_liquid=False, liquid=False):
     """Repeat the same synthetic scene in both orders with fresh processes."""
     runs = []
     for label, exe in [("A", before), ("B", after), ("B", after), ("A", before)]:
         print(f"Render comparison {len(runs) + 1}/4 ({label})...", flush=True)
         cards = compare_cards and label == "B"
-        r = IslandRunner(exe, cards=cards)
+        use_liquid = (compare_liquid and label == "B") or (liquid and not compare_liquid)
+        r = IslandRunner(exe, cards=cards, liquid=use_liquid)
         try:
             sleep(0.4)
             r.send("track 1 1 1 1")
-            r.wait_layout("timer start", 264)
+            r.wait_layout("timer start", 264, view=VIEW_MUSIC_AND_FOCUS)
             native = environment["dpi"]
             trials = {
                 str(dpi): measure_cover(r, dpi, 30 if dpi == native else 15)
                 for dpi in sorted({96, 120, 144, native})
             }
-            r.wait_layout(f"dpi {native}", 264)
-            r.wait_layout("skin monochrome", 264)
-            trials["monochrome"] = run_open_close(r, 30, 264, 372, use_stdin=True)
+            r.wait_layout(f"dpi {native}", 264, view=VIEW_MUSIC_AND_FOCUS, dpi=native)
+            r.wait_layout("skin monochrome", 264, view=VIEW_MUSIC_AND_FOCUS)
+            trials["monochrome"] = run_open_close(
+                r, 30, 264, 372, use_stdin=True, compact_view=VIEW_MUSIC_AND_FOCUS, expanded_view=VIEW_EXPANDED
+            )
             if compare_cards:
                 expected = 188 if cards else 144
                 if any(t["expanded_heights_dip"] != [expected] for t in trials.values()):
                     raise RuntimeError(f"Expected {expected} DIP pinned height for {label}")
-            runs.append(dict(build=label, cards=cards, trials=trials))
+            runs.append(dict(build=label, cards=cards, liquid=use_liquid, trials=trials))
         finally:
             r.close()
     return runs
@@ -573,8 +680,8 @@ def run_idle_on(r: IslandRunner, warmup_s: int, idle_s: int):
     )
 
 
-def run_idle(exe: Path, warmup_s: int, idle_s: int, use_profile: bool):
-    r = IslandRunner(exe, profile=use_profile, stdin_mode=use_profile)
+def run_idle(exe: Path, warmup_s: int, idle_s: int, use_profile: bool, *, liquid=False):
+    r = IslandRunner(exe, profile=use_profile, stdin_mode=use_profile, liquid=liquid)
     try:
         res = run_idle_on(r, warmup_s, idle_s)
         res["launch_ms"] = round(r.launch_ms, 2)
@@ -603,7 +710,7 @@ def run_timer_ticks(runner: IslandRunner, ticks: int, label: str):
 
 def run_track_changes(runner: IslandRunner, changes: int, expanded: bool):
     if expanded:
-        runner.wait_layout("pointer click", 372)
+        runner.wait_layout("pointer click", 372, view=VIEW_EXPANDED)
     f0, p0 = runner.counts()
     cpu0 = runner.mon.cpu_seconds()
     t0 = clock()
@@ -614,7 +721,10 @@ def run_track_changes(runner: IslandRunner, changes: int, expanded: bool):
         cover = 1 if i % 2 == 0 else 0
         artist = 1 if i % 3 != 2 else 0
         runner.send(f"track {i + 1} {cover} {1 if i % 2 == 0 else 0} {artist}")
-        wait_for(lambda: runner.settled(sf, 372 if expanded else 216), timeout=2.0)
+        if runner.liquid:
+            wait_for(lambda: runner.settled(sf, view=VIEW_EXPANDED if expanded else VIEW_MUSIC), timeout=2.0)
+        else:
+            wait_for(lambda: runner.settled(sf, 372 if expanded else 216), timeout=2.0)
         _, p_slice = runner.slice_frames(sf, sp)
         if cover:
             cover_profs.extend(p_slice)
@@ -625,7 +735,7 @@ def run_track_changes(runner: IslandRunner, changes: int, expanded: bool):
     cpu_delta = runner.mon.cpu_seconds() - cpu0
     _, all_profs = runner.slice_frames(f0, p0)
     if expanded:
-        runner.wait_layout("pointer click", 216)
+        runner.wait_layout("pointer click", 216, view=VIEW_MUSIC)
     return dict(
         expanded=expanded,
         changes=changes,
@@ -652,13 +762,19 @@ def run_reversals(runner: IslandRunner, delay_ms: int, cycles: int, expanded_w: 
         if lf_mid and lf_mid[3] == 1:
             mid_anim += 1
         runner.send("pointer click")
-        wait_for(
-            lambda: (lf := runner.last_frame()) is not None
-            and lf[3] == 0
-            and lf[1] == compact_w
-            and runner.counts()[0] > f_mid,
-            timeout=2.0,
-        )
+        if runner.liquid:
+            wait_for(
+                lambda: runner.settled(f_mid, view=VIEW_MUSIC_AND_FOCUS),
+                timeout=2.0,
+            )
+        else:
+            wait_for(
+                lambda: (lf := runner.last_frame()) is not None
+                and lf[3] == 0
+                and lf[1] == compact_w
+                and runner.counts()[0] > f_mid,
+                timeout=2.0,
+            )
         f_slice, p_slice = runner.slice_frames(f0, p0)
         traces.append(f_slice)
         profs.extend(p_slice)
@@ -691,23 +807,29 @@ def run_track_mid_resize(runner: IslandRunner, cycles: int):
         runner.send("pointer click")
         sleep(0.09)
         runner.send(f"track {i + 20} {1 if i % 2 == 0 else 0} 1 1")
-        wait_for(
-            lambda: (lf := runner.last_frame()) is not None
-            and lf[3] == 0
-            and lf[1] == 372
-            and runner.counts()[0] > f0 + 1,
-            timeout=2.0,
-        )
+        if runner.liquid:
+            wait_for(lambda: runner.settled(f0 + 1, view=VIEW_EXPANDED), timeout=2.0)
+        else:
+            wait_for(
+                lambda: (lf := runner.last_frame()) is not None
+                and lf[3] == 0
+                and lf[1] == 372
+                and runner.counts()[0] > f0 + 1,
+                timeout=2.0,
+            )
         # Collapse back
         f1 = runner.counts()[0]
         runner.send("pointer click")
-        wait_for(
-            lambda: (lf := runner.last_frame()) is not None
-            and lf[3] == 0
-            and lf[1] == 264
-            and runner.counts()[0] > f1,
-            timeout=2.0,
-        )
+        if runner.liquid:
+            wait_for(lambda: runner.settled(f1, view=VIEW_MUSIC_AND_FOCUS), timeout=2.0)
+        else:
+            wait_for(
+                lambda: (lf := runner.last_frame()) is not None
+                and lf[3] == 0
+                and lf[1] == 264
+                and runner.counts()[0] > f1,
+                timeout=2.0,
+            )
         f_slice, p_slice = runner.slice_frames(f0, p0)
         traces.append(f_slice)
         profs.extend(p_slice)
@@ -719,18 +841,68 @@ def run_track_mid_resize(runner: IslandRunner, cycles: int):
     )
 
 
+def print_phase_block(prefix, phases):
+    for k in (
+        "total_ms",
+        "raster_ms",
+        "total_us",
+        "update_us",
+        "geo_us",
+        "surf_us",
+        "text_us",
+        "raster_us",
+        "backdrop_us",
+        "shapes_us",
+        "ink_us",
+        "submit_us",
+        "uia_us",
+        "alloc_n",
+        "realloc_n",
+        "alloc_kb",
+        "alloc_b",
+        "gdi_mid",
+        "gdi_peak",
+    ):
+        v = phases.get(k)
+        if v:
+            print(f"{prefix}{k:12s} med={v['median']:8.3f} mean={v['mean']:8.3f} p95={v['p95']:8.3f} max={v['max']:8.3f}")
+    if "over_6_94_ms" in phases:
+        o = phases["over_6_94_ms"]
+        print(f"{prefix}> 6.94 ms:   {o['count']}/{o['total']} ({o['pct']:.2f}%)")
+
+
 def print_summary(path: Path):
     data = json.loads(path.read_text(encoding="utf-8"))
     print("Environment:", data.get("environment"))
+    print("Mode: liquid=", data.get("liquid", False))
     if "runs" in data:
         for run in data["runs"]:
             for name, trial in run["trials"].items():
-                expanded = trial["settled_expanded_phases"]
-                medians = {
+                phases = trial.get("anim_phases") or trial.get("phases", {})
+                expanded = trial.get("settled_expanded_phases", {})
+                meds = {
+                    k: phases[k]["p95"]
+                    for k in ("total_ms", "raster_ms", "backdrop_us", "shapes_us", "text_us", "submit_us", "uia_us", "alloc_n", "alloc_kb")
+                    if k in phases
+                }
+                exp_meds = {
                     key: expanded[key]["median"]
                     for key in ("total_us", "backdrop_us", "shapes_us", "text_us")
+                    if key in expanded
                 }
-                print(run["build"], name, "motion", trial["motion"], "expanded medians", medians)
+                print(
+                    run["build"],
+                    f"liquid={run.get('liquid', False)}",
+                    name,
+                    "motion",
+                    trial["motion"],
+                    "anim_p95",
+                    meds,
+                    "over_6_94_ms",
+                    phases.get("over_6_94_ms"),
+                    "expanded_med",
+                    exp_meds,
+                )
         return
     print("Launches ms:", data.get("launches_ms"), "median:", data.get("launch_median_ms"))
     for name, sec in data.items():
@@ -739,30 +911,24 @@ def print_summary(path: Path):
         print(f"=== {name} ===")
         if name == "dpi_comparison_media_focus":
             for dpi, sub in sec.items():
-                p = sub.get("phases", {})
+                p = sub.get("anim_phases") or sub.get("phases", {})
                 print(f"  DPI {dpi} motion={sub.get('motion')}")
-                for k in ("total_us", "geo_us", "surf_us", "text_us", "raster_us", "backdrop_us", "shapes_us", "ink_us", "submit_us", "uia_us", "alloc_n"):
-                    v = p.get(k)
-                    if v:
-                        print(f"    {k:12s} med={v['median']:8.1f} p95={v['p95']:8.1f} max={v['max']:8.1f}")
+                print_phase_block("    ", p)
             continue
         for k in ("cycles", "elapsed_s", "cpu_s", "cpu_pct", "ticks_observed", "changes", "mid_anim_reversals", "uss_median_mib", "uss_peak_mib", "commit_median_mib", "gdi_min", "gdi_max", "gdi_peak", "first_60s_submissions", "submissions", "motion", "uss_series", "commit_series", "gdi_series", "sample_jumps"):
             if k in sec:
                 print(f"  {k}: {sec[k]}")
-        for subk in ("phases", "settled_expanded_phases", "all", "with_cover", "placeholder"):
+        for subk in ("anim_phases", "phases", "settled_expanded_phases", "all", "with_cover", "placeholder"):
             if subk in sec and sec[subk]:
                 print(f"  [{subk}]")
-                for k in ("total_us", "update_us", "geo_us", "surf_us", "text_us", "raster_us", "backdrop_us", "shapes_us", "ink_us", "submit_us", "uia_us", "alloc_n", "realloc_n", "alloc_b", "gdi_mid", "gdi_peak"):
-                    v = sec[subk].get(k)
-                    if v:
-                        print(f"    {k:12s} med={v['median']:8.1f} mean={v['mean']:8.1f} p95={v['p95']:8.1f} max={v['max']:8.1f}")
+                print_phase_block("    ", sec[subk])
 
 
 def save_report(report, output):
     report["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    print(f"Saved Phase 2 profile report to {output}", flush=True)
+    print(f"Saved profile report to {output}", flush=True)
 
 
 def main():
@@ -779,6 +945,11 @@ def main():
         "--compare-cards", action="store_true",
         help="Compare the same build with standard (A) and --cards (B) pinned panels",
     )
+    mode.add_argument(
+        "--compare-liquid", action="store_true",
+        help="Compare the same build (or --compare-exe) with 0.1 (A) and --liquid (B) in A, B, B, A order",
+    )
+    parser.add_argument("--liquid", action="store_true", help="Profile the experimental --liquid pipeline")
     parser.add_argument("--idle-seconds", type=int, default=300)
     parser.add_argument("--warmup-seconds", type=int, default=60)
     parser.add_argument("--summarize", action="store_true")
@@ -796,15 +967,21 @@ def main():
     report = dict(
         started=time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         private_desktop=bool(os.environ.get("INV_M5_DESKTOP")),
+        liquid=args.liquid,
         environment=host_environment(),
         profile_exe=str(profile_exe),
         profile_sha256=hashlib.sha256(profile_exe.read_bytes()).hexdigest(),
     )
-    if args.compare_exe or args.compare_cards:
-        other = profile_exe if args.compare_cards else args.compare_exe.resolve(strict=True)
+    if args.compare_exe or args.compare_cards or args.compare_liquid:
+        other = profile_exe if (args.compare_cards or args.compare_liquid) else args.compare_exe.resolve(strict=True)
         report["compare_sha256"] = hashlib.sha256(other.read_bytes()).hexdigest()
         report["runs"] = compare_renderers(
-            profile_exe, other, report["environment"], compare_cards=args.compare_cards
+            profile_exe,
+            other,
+            report["environment"],
+            compare_cards=args.compare_cards,
+            compare_liquid=args.compare_liquid,
+            liquid=args.liquid,
         )
         save_report(report, args.output)
         return
@@ -825,22 +1002,26 @@ def main():
 
     # 2. Idle baseline (full PRD 60s warmup + 300s idle by default)
     print(f"Running idle ({args.warmup_seconds}s warmup + {args.idle_seconds}s idle)...", flush=True)
-    report["idle"] = run_idle(profile_exe, args.warmup_seconds, args.idle_seconds, use_profile=True)
+    report["idle"] = run_idle(
+        profile_exe, args.warmup_seconds, args.idle_seconds, use_profile=True, liquid=args.liquid
+    )
 
     # 3. Instrumented workloads in one clean session (preserving natural DPI 120)
     print("Running instrumented open/close, 100 expansions, timer, tracks, reversals...", flush=True)
-    r = IslandRunner(profile_exe, profile=True, stdin_mode=True)
+    r = IslandRunner(profile_exe, profile=True, stdin_mode=True, liquid=args.liquid)
     try:
         sleep(0.4)
         report["launches_ms"] = [round(r.launch_ms, 2)]
 
         # 3a. 30 cycles Idle (96x28 <-> 372x76) Obsidian
         print("  30 cycles Idle (Obsidian)...", flush=True)
-        report["cycles_30_idle_obsidian"] = run_open_close(r, 30, 96, 372, use_stdin=True)
+        report["cycles_30_idle_obsidian"] = run_open_close(
+            r, 30, 96, 372, use_stdin=True, compact_view=VIEW_IDLE, expanded_view=VIEW_EXPANDED
+        )
 
         # 3b. Synthetic Media + Focus + Cover setup
         r.send("track 1 1 1 1")
-        r.wait_layout("timer start", 264)
+        r.wait_layout("timer start", 264, view=VIEW_MUSIC_AND_FOCUS)
 
         # 3c. 30 cycles Music+Focus (264x36 <-> 372x144) Obsidian
         print("  30 cycles Music+Focus+Cover (Obsidian)...", flush=True)
@@ -852,25 +1033,25 @@ def main():
 
         # 3e. Timer ticks across Compact Music+Focus, Expanded, and Compact Focus-only
         print("  Timer ticks...", flush=True)
-        report["timer_ticks_compact_media_focus"] = run_timer_ticks(r, 15, "MusicAndFocus 264x36")
-        r.wait_layout("pointer click", 372)
-        report["timer_ticks_expanded_media_focus"] = run_timer_ticks(r, 15, "Expanded 372x144")
-        r.wait_layout("pointer click", 264)
-        r.wait_layout("clear_media", 144)
-        report["timer_ticks_compact_focus_only"] = run_timer_ticks(r, 15, "Focus 144x36")
-        r.wait_layout("timer cancel", 96)
+        report["timer_ticks_compact_media_focus"] = run_timer_ticks(r, 15, "MusicAndFocus")
+        r.wait_layout("pointer click", 372, view=VIEW_EXPANDED)
+        report["timer_ticks_expanded_media_focus"] = run_timer_ticks(r, 15, "Expanded")
+        r.wait_layout("pointer click", 264, view=VIEW_MUSIC_AND_FOCUS)
+        r.wait_layout("clear_media", 144, view=VIEW_FOCUS)
+        report["timer_ticks_compact_focus_only"] = run_timer_ticks(r, 15, "Focus")
+        r.wait_layout("timer cancel", 96, view=VIEW_IDLE)
 
         # 3f. Track changes (30 compact + 30 expanded)
         print("  Track changes (compact & expanded)...", flush=True)
         # Use a distinct ID so the first measured track is a real change.
-        r.wait_layout("track 0 1 1 1", 216)
+        r.wait_layout("track 0 1 1 1", 216, view=VIEW_MUSIC)
         report["track_changes_compact"] = run_track_changes(r, 30, expanded=False)
         report["track_changes_expanded"] = run_track_changes(r, 30, expanded=True)
 
         # 3g. Preserve P2.1 delays for the early, middle and late reversals.
         print("  Rapid reversals (22ms, 90ms, 155ms)...", flush=True)
         r.send("track 2 1 1 1")
-        r.wait_layout("timer start", 264)
+        r.wait_layout("timer start", 264, view=VIEW_MUSIC_AND_FOCUS)
         report["reversals_10pct_22ms"] = run_reversals(r, 22, 10, 372, 264)
         report["reversals_50pct_90ms"] = run_reversals(r, 90, 10, 372, 264)
         report["reversals_90pct_155ms"] = run_reversals(r, 155, 10, 372, 264)
@@ -880,16 +1061,18 @@ def main():
         print("  DPI scaling comparison (96, 120, 144)...", flush=True)
         # The final track-change trial requests a placeholder. Restore the
         # cover explicitly before measuring the artwork workload.
-        r.wait_layout("track 1 1 1 1", 264)
+        r.wait_layout("track 1 1 1 1", 264, view=VIEW_MUSIC_AND_FOCUS)
         report["dpi_comparison_media_focus"] = {
             str(dpi): measure_cover(r, dpi, 15) for dpi in (96, 120, 144)
         }
-        r.wait_layout(f"dpi {report['environment']['dpi']}", 264)
+        r.wait_layout(f"dpi {report['environment']['dpi']}", 264, view=VIEW_MUSIC_AND_FOCUS, dpi=report["environment"]["dpi"])
 
         # 3i. Monochrome skin comparison (solid surface, no artwork, instant transitions -> compare render cost)
         print("  Monochrome comparison...", flush=True)
-        r.wait_layout("skin monochrome", 264)
-        report["cycles_30_media_focus_monochrome"] = run_open_close(r, 30, 264, 372, use_stdin=True)
+        r.wait_layout("skin monochrome", 264, view=VIEW_MUSIC_AND_FOCUS)
+        report["cycles_30_media_focus_monochrome"] = run_open_close(
+            r, 30, 264, 372, use_stdin=True, compact_view=VIEW_MUSIC_AND_FOCUS, expanded_view=VIEW_EXPANDED
+        )
         r.send("skin obsidian")
         r.send("clear_media")
         r.send("timer cancel")
@@ -904,7 +1087,7 @@ def main():
     # 4. Measure 4 additional launches for 5-launch startup median
     print("Measuring startup across 4 more launches...", flush=True)
     for _ in range(4):
-        lr = IslandRunner(profile_exe, profile=True, stdin_mode=True)
+        lr = IslandRunner(profile_exe, profile=True, stdin_mode=True, liquid=args.liquid)
         try:
             report["launches_ms"].append(round(lr.launch_ms, 2))
         finally:

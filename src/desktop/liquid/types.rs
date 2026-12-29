@@ -101,6 +101,7 @@ pub enum ElementId {
     ContextHide,
     ControlMute,
     ControlVolume,
+    ControlBrightnessIcon,
     ControlBrightness,
     ControlDevice(u8),
     ControlMixer,
@@ -409,6 +410,8 @@ impl CanvasFrame {
 pub struct LayoutHysteresis {
     pub last_title: String,
     pub title_width_dip: f32,
+    pub last_body_title: String,
+    pub body_title_width_dip: f32,
     pub last_artist: String,
     pub artist_width_dip: f32,
 }

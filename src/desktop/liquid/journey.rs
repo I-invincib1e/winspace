@@ -50,6 +50,8 @@ fn run(dpi: i32, export: bool) {
     let mut completion = None;
     let mut player_labels = None;
     let mut timings = Vec::new();
+    let mut worst_us = 0u128;
+    let mut worst_frame = 0u32;
     let mut pixels = Vec::new();
     let mut last_ms = 0;
     let mut frames = export.then(|| {
@@ -131,6 +133,35 @@ fn run(dpi: i32, export: bool) {
         let snap = host.snapshot.as_ref().unwrap();
         assert_unique_snapshot_ids(&snap.elements, "journey");
         let shape = host.shape.as_ref().unwrap();
+        let envelope = shape.bounding_dip(0.0);
+        for anim in &snap.elements {
+            if anim.retiring || anim.opacity <= 0.05 {
+                continue;
+            }
+            if matches!(&anim.element.kind, ElementKind::Label { text, .. } if text.is_empty()) {
+                continue;
+            }
+            let cx = anim.bounds.cx();
+            let cy = anim.bounds.cy();
+            let dist = shape.eval(cx, cy).distance;
+            assert!(
+                dist <= 0.5,
+                "DPI {dpi}, frame {i}: active element {:?} center ({cx:.2}, {cy:.2}) escaped glass SDF (dist={dist:.2}, bounds={:?}, primary={:?}, secondary={:?})",
+                anim.element.id,
+                anim.bounds,
+                snap.primary.rect,
+                snap.secondary.map(|s| s.rect)
+            );
+            assert!(
+                anim.bounds.x >= envelope.x - 1.5
+                    && anim.bounds.right() <= envelope.right() + 1.5
+                    && anim.bounds.y >= envelope.y - 1.5
+                    && anim.bounds.bottom() <= envelope.bottom() + 1.5,
+                "DPI {dpi}, frame {i}: active element {:?} bounds {:?} escaped glass envelope {envelope:?}",
+                anim.element.id,
+                anim.bounds
+            );
+        }
         let canvas = anchor_canvas(
             test_screen(),
             test_work(),
@@ -173,11 +204,20 @@ fn run(dpi: i32, export: bool) {
         let buttons = host.uia_buttons();
         for (button, rect) in &buttons {
             let hit = host.hit_test((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
-            assert!(
-                matches!(hit, LiquidHit::Control(_, Some(action)) if action == button.action),
-                "DPI {dpi}, frame {i}: {:?} center hit {hit:?}",
-                button.action
-            );
+            if button.enabled {
+                assert!(
+                    matches!(hit, LiquidHit::Control(_, Some(action)) if action == button.action),
+                    "DPI {dpi}, frame {i}: {:?} center hit {hit:?}",
+                    button.action
+                );
+            } else {
+                assert_eq!(
+                    hit,
+                    LiquidHit::Disabled,
+                    "DPI {dpi}, frame {i}: disabled {:?} hit {hit:?}",
+                    button.action
+                );
+            }
         }
         if (360..420).contains(&i) {
             assert!(
@@ -243,7 +283,12 @@ fn run(dpi: i32, export: bool) {
                 WallpaperBackdrop::Transparent,
             )
             .unwrap();
-            timings.push(start.elapsed().as_micros());
+            let elapsed_us = start.elapsed().as_micros();
+            if elapsed_us > worst_us {
+                worst_us = elapsed_us;
+                worst_frame = i;
+            }
+            timings.push(elapsed_us);
             if let Some(writer) = &mut frames {
                 use std::io::Write;
                 for v in [
@@ -262,11 +307,15 @@ fn run(dpi: i32, export: bool) {
     assert!(!host.is_animating(), "idle still scheduling frames");
     assert!(matches!(ui.model.view(), View::Idle));
     timings.sort_unstable();
+    let over_144hz = timings.iter().filter(|&&us| us > 6944).count();
+    let p95_idx = (timings.len() * 95 / 100).min(timings.len().saturating_sub(1));
     println!(
-        "DPI {dpi}, {} offscreen samples, render p50={}us p95={}us",
+        "DPI {dpi}, {} offscreen samples, render p50={}us p95={}us max={}us (frame {}), >6.94ms={over_144hz}",
         timings.len(),
         timings[timings.len() / 2],
-        timings[timings.len() * 95 / 100]
+        timings[p95_idx],
+        worst_us,
+        worst_frame
     );
 }
 
