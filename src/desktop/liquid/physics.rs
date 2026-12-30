@@ -433,12 +433,11 @@ impl ElementTrack {
                 ) && self.element.min_shell_height > 0.0
                     && f64::from(self.element.bounds.y) >= 16.0
                     && self.opacity.value <= f64::from(RETIRE_OPACITY_CUTOFF)
-                    && (self.y.value - f64::from(self.element.bounds.y)).abs() < 2.0
                 {
                     // Start a gentle downward emergence glide once completion room exists
                     // rather than finishing the swap entrance invisibly at opacity 0.
                     self.y
-                        .snap(f64::from((self.element.bounds.y - 10.0).max(4.0)));
+                        .snap(f64::from((self.element.bounds.y - 14.0).max(4.0)));
                 }
                 self.opacity.set_target(1.0);
             } else if self.opacity.value <= f64::from(RETIRE_OPACITY_CUTOFF) {

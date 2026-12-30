@@ -91,7 +91,10 @@ python -B tools\liquid-journey.py
 Latest verified checks after final edit:
 - `cargo fmt --check` & `cargo clippy --all-targets --offline --locked -- -D warnings`: **0 warnings / pass**
 - `cargo test --offline --locked`: **134 passed, 0 failed, 3 ignored** (`24` lib + `110` bin; `desktop::skins::tests` and interactive `tests/window.rs` require external test media / live pointer movement)
-- `144 DPI` (`150%`) private-desktop UIA/DWM verification (`tools/private-m5.py` + `tools/check-liquid.ps1` under `--features profile`): **pass (`exit = 0`, `946` frames)** — `total_ms p50 = 4.592 / p95 = 7.915`, `raster_ms p50 = 3.666 / p95 = 6.527`, `text_us p95 = 7`, `alloc_kb p50 = 0.42`, `15 px` click-through split gap, `47` UIA completion merge samples.
+- `96 / 120 / 144 DPI` (`100% / 125% / 150%`) private-desktop UIA verification (`tools/private-m5.py` + `tools/check-liquid.ps1` under `--features profile`):
+  - **96 DPI (`1129` frames):** `total_ms p50 = 2.003 / p95 = 3.006`, `0/1129 > 6.94 ms`, `10 px` gap, `56` UIA samples (`exit = 0`)
+  - **120 DPI (`1036` frames):** `total_ms p50 = 3.234 / p95 = 5.504`, `25/1036 > 6.94 ms`, `12 px` gap, `37` UIA samples (`exit = 0`)
+  - **144 DPI (`1114` frames):** `total_ms p50 = 3.831 / p95 = 5.315`, `0/1114 > 6.94 ms`, `15 px` gap, `51` UIA samples (`exit = 0`)
 
 ### Skin Customization (`TOML`)
 
