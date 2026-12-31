@@ -1,6 +1,6 @@
 # Option C · Lean Native Rust Assistant Spec (Skydive Built-In)
 
-**28 December 2026 · Draft for owner review before launching 4 parallel agents**
+**30 December 2026 · Implemented behind `--features assistant` (`src/assistant/`, `Card::Assistant`) · 4 Parallel Agents Complete**
 
 Build native Rust voice, screen vision, model-agnostic AI routing, and guarded desktop control directly inside INV Island behind `--features assistant` (leaving `0.1` and `--cards` untouched when disabled).
 
@@ -80,6 +80,7 @@ Add `assistant` feature pulling only cached Windows modules (keeping `Cargo.lock
 1. **Wire UI & Lifecycle (`src/lib.rs`, `src/desktop/mod.rs`, `src/desktop/controller.rs`, `src/desktop/panel/`):**
    - Add `Card::Assistant` (or compact `--assistant` HUD) showing: **Hold/Click Mic**, **Type prompt**, **Include Screen** toggle, streaming/pending status, **PolicyEngine Approval Banner** (`[Approve]` `[Deny]` with target coordinates + reticle preview), spoken/text answer, and **Esc** immediate cancel.
    - Hook `PrivacyStatus.mic` when WASAPI capture is active, clear assistant buffers on `Event::Locked(true)` and `Event::Exit`, and keep default builds (without `--features assistant`) unchanged.
-2. **Definition of Done for Option C v1:**
-   - `cargo fmt --check`, `cargo clippy --all-targets --offline --locked --all-features -- -D warnings`, `cargo test --offline --locked --all-features`, and `cargo test --offline --locked` all pass.
-   - Verified locally on Windows 11: push-to-talk captures audio & sets `PrivacyStatus`, screen capture encodes JPEG excluding the island, `PolicyEngine` blocks unapproved input & shows the mint reticle at target coordinates before executing `Click`/`TypeText`, and `Escape` aborts cleanly with zero focus theft on passive updates.
+2. **Verification & Definition of Done for Option C v1:**
+   - `cargo fmt --check`, `cargo clippy --all-targets --offline --locked -- -D warnings`, `cargo clippy --all-targets --offline --locked --all-features -- -D warnings`, `cargo test --offline --locked` (**134 passed; 0 failed; 3 ignored**), `cargo test --offline --locked --features assistant` (**158 passed; 0 failed; 3 ignored**), and `cargo test --offline --locked --all-features` (**161 passed; 0 failed; 4 ignored**) all pass.
+   - `cargo build --release --offline --locked --features assistant` builds cleanly (`SHA-256: 1ECD36E9DBD942F8D0BFC27105100C6ADF679F5AECFF924A1C6CF7D89001AA11`).
+   - Still open for interactive live-desktop hardware/credential validation: real microphone WASAPI speech transcription & live OpenAI/Gemini/local Ollama key round-trip, live `TargetReticle` + `SendInput` approval flow against real third-party windows, and real `Win+L` lock wipe on an active desktop.

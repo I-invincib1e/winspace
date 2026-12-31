@@ -2515,3 +2515,134 @@ fn high_dpi_175_200_monochrome_light_and_micro_state_exports() {
     );
     write_preview("micro-hud-volume", hud_canvas, &hud_px);
 }
+
+#[cfg(feature = "assistant")]
+#[test]
+fn assistant_card_renders_privacy_controls_and_approval_banner_without_clipping() {
+    use super::super::panel::Panel;
+    let clock = FakeClock::default();
+    let obsidian = Skin::default();
+    let theme = LiquidTheme::resolve(&obsidian, true);
+
+    let mut ui = Controller::new();
+    ui.configure(true, false);
+    ui.model.dispatch(&clock, Event::Show);
+    ui.model
+        .dispatch(&clock, Event::Pointer(Pointer::BodyClick));
+
+    // Activity drawer exposes ContextAssistant when `--features assistant` is built.
+    let mut host = LiquidHost::new(144);
+    host.context_open = true;
+    host.sync_from_controller(&ui, "09:41", true, 0.0, 144);
+    let act_snap = host.snapshot.as_ref().unwrap();
+    assert!(
+        act_snap
+            .elements
+            .iter()
+            .any(|e| e.element.id == ElementId::ContextAssistant
+                && e.element.action == Some(Action::Card(Card::Assistant))),
+        "context drawer must expose Assistant navigation pill"
+    );
+
+    // Switch to Card::Assistant with live mic privacy dot, typed prompt, and Policy approval banner.
+    host.context_open = false;
+    ui.model
+        .dispatch(&clock, Event::SelectCard(Card::Assistant));
+    ui.model.dispatch(
+        &clock,
+        Event::PrivacyChanged(PrivacyStatus {
+            camera: false,
+            mic: true,
+        }),
+    );
+    ui.assistant_view = crate::assistant::AssistantView {
+        status: "Approve action?".into(),
+        prompt: "Click Continue button".into(),
+        caret: 21,
+        editing_prompt: true,
+        answer: String::new(),
+        include_screen: true,
+        mic_active: true,
+        busy: false,
+        approval_summary: Some("Click Continue".into()),
+        target_coords: Some((640, 360)),
+    };
+    ui.enter_keyboard_liquid(&clock);
+    assert!(ui.editing());
+    ui.refresh("09:41");
+    let panel = ui.panel.as_ref().expect("--cards assistant panel");
+    assert_eq!(panel.active_card, Card::Assistant);
+    assert!(
+        panel
+            .buttons
+            .iter()
+            .any(|b| b.action == Action::AssistantApprove && b.enabled)
+            && panel
+                .buttons
+                .iter()
+                .any(|b| b.action == Action::AssistantDeny && b.enabled)
+    );
+
+    host.sync_from_controller(&ui, "09:41", true, 0.0, 144);
+    let snap = host.snapshot.as_ref().unwrap();
+    assert!(
+        snap.elements
+            .iter()
+            .any(|e| e.element.id == ElementId::PrivacyDot(1)),
+        "active mic must publish PrivacyDot(1)"
+    );
+    assert!(
+        snap.elements
+            .iter()
+            .any(|e| e.element.id == ElementId::AssistantApprove && e.element.enabled)
+            && snap
+                .elements
+                .iter()
+                .any(|e| e.element.id == ElementId::AssistantDeny && e.element.enabled),
+        "approval banner must expose Approve and Deny buttons"
+    );
+
+    let uia = host.uia_buttons();
+    for (btn, rect) in &uia {
+        if matches!(
+            btn.action,
+            Action::AssistantMic
+                | Action::AssistantToggleScreen
+                | Action::AssistantSend
+                | Action::AssistantApprove
+                | Action::AssistantDeny
+        ) {
+            let cx = (rect.left + rect.right) / 2;
+            let cy = (rect.top + rect.bottom) / 2;
+            assert!(
+                matches!(host.hit_test(cx, cy), LiquidHit::Control(_, Some(a)) if a == btn.action),
+                "assistant button {:?} center ({cx},{cy}) must hit-test inside glass",
+                btn.action
+            );
+        }
+    }
+
+    let (shape, canvas, px) = render_snapshot(
+        snap,
+        host.pointer,
+        &theme,
+        &obsidian,
+        WallpaperBackdrop::Transparent,
+        144,
+    );
+    assert_no_text_clipping(snap, &shape, "assistant-card-approval");
+    assert_premultiplied_and_clear_corners(
+        &px,
+        canvas,
+        &shape,
+        WallpaperBackdrop::Transparent,
+        "assistant-card-approval",
+    );
+
+    // Ensure Panel::assistant_panel also compiles cleanly with live text answer state.
+    let mut ans_view = ui.assistant_view.clone();
+    ans_view.approval_summary = None;
+    ans_view.answer = "Notepad window active at (120, 80).".into();
+    let ans_panel = Panel::assistant_panel(&ui.model.details(), &ans_view, None);
+    assert!(ans_panel.size.height > 150);
+}

@@ -212,6 +212,109 @@ impl Panel {
         p.card_footer(Card::Note);
         p
     }
+
+    #[cfg(feature = "assistant")]
+    pub fn assistant_panel(
+        d: &Details<'_>,
+        a: &crate::assistant::AssistantView,
+        status: Option<&str>,
+    ) -> Self {
+        let mut p = Self::new(372, 166);
+        p.label(Bounds(21, 11, 96, 24), "Assistant", Font::Title);
+        let hint = if let Some(msg) = status {
+            msg.to_string()
+        } else if a.mic_active {
+            "Mic active · Esc to cancel".to_string()
+        } else {
+            a.status.clone()
+        };
+        p.label(Bounds(125, 12, 222, 22), hint, Font::Muted);
+        if d.privacy.mic || a.mic_active {
+            p.label(
+                Bounds(351, 16, 8, 8),
+                "",
+                Font::Symbol(Symbol::PrivacyDot(0xfbbf24)),
+            );
+        }
+
+        let (lines, _) = note_lines(&a.prompt, a.editing_prompt.then_some(a.caret));
+        let box_h = 44;
+        p.button(
+            Bounds(16, 40, 340, box_h),
+            Action::AssistantPromptFocus,
+            true,
+        );
+        if a.prompt.is_empty() && !a.editing_prompt {
+            p.label(
+                Bounds(28, 51, 316, 22),
+                "Ask about screen or press Mic…",
+                Font::Muted,
+            );
+        } else {
+            for (i, line) in lines.into_iter().take(2).enumerate() {
+                p.label(
+                    Bounds(28, 45 + i as i32 * 17, 316, 18),
+                    line,
+                    Font::NoteBody,
+                );
+            }
+        }
+
+        let btn_y = 92;
+        p.button(Bounds(16, btn_y, 82, 26), Action::AssistantMic, !a.busy);
+        p.label(
+            Bounds(16, btn_y, 82, 26),
+            if a.mic_active { "Stop mic" } else { "Mic" },
+            Font::Caption,
+        );
+        p.button(
+            Bounds(104, btn_y, 120, 26),
+            Action::AssistantToggleScreen,
+            !a.busy,
+        );
+        p.label(
+            Bounds(104, btn_y, 120, 26),
+            if a.include_screen {
+                "Screen: On"
+            } else {
+                "Screen: Off"
+            },
+            Font::Caption,
+        );
+        let can_ask = !a.busy && (!a.prompt.trim().is_empty() || a.include_screen);
+        p.button(Bounds(230, btn_y, 126, 26), Action::AssistantSend, can_ask);
+
+        let mut next_y = btn_y + 34;
+        if let Some(summary) = &a.approval_summary {
+            let banner = match a.target_coords {
+                Some((x, y)) => format!("{} @ ({x}, {y})", summary),
+                None => summary.clone(),
+            };
+            p.label(Bounds(18, next_y, 336, 18), banner, Font::Caption);
+            next_y += 22;
+            p.button(
+                Bounds(16, next_y, 166, 28),
+                Action::AssistantApprove,
+                !a.busy,
+            );
+            p.button(Bounds(190, next_y, 166, 28), Action::AssistantDeny, !a.busy);
+            next_y += 34;
+        } else if !a.answer.trim().is_empty() {
+            let (ans_lines, _) = note_lines(&a.answer, None);
+            for (i, line) in ans_lines.into_iter().take(2).enumerate() {
+                p.label(
+                    Bounds(20, next_y + i as i32 * 16, 332, 16),
+                    line,
+                    Font::Muted,
+                );
+            }
+            next_y += 36;
+        }
+
+        p.size.height = next_y + 6;
+        p.card_footer(Card::Assistant);
+        p
+    }
 }
 
 // Keep the caret in view without drawing private text outside the pad. The

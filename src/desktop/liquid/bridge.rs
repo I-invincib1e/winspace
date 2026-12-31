@@ -398,7 +398,21 @@ impl LiquidHost {
                 &mut measure,
             )
         } else {
-            build_scene(&mut self.hysteresis, &input, &mut measure)
+            #[cfg(feature = "assistant")]
+            if matches!(view, View::Expanded { .. }) && input.details.card == Card::Assistant {
+                super::layout::build_assistant_scene(
+                    &mut self.hysteresis,
+                    &input,
+                    &controller.assistant_view,
+                    &mut measure,
+                )
+            } else {
+                build_scene(&mut self.hysteresis, &input, &mut measure)
+            }
+            #[cfg(not(feature = "assistant"))]
+            {
+                build_scene(&mut self.hysteresis, &input, &mut measure)
+            }
         };
 
         if let Some(LiquidHit::Control(id, old_action)) = self.pressed_hit {

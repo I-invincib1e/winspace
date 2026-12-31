@@ -17,6 +17,18 @@ pub enum SettingsPage {
     Bluetooth,
 }
 
+#[cfg(feature = "assistant")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssistantCommand {
+    ToggleMic,
+    ToggleScreen,
+    FocusPrompt,
+    EditPrompt(NoteEdit),
+    Send,
+    Approve,
+    Deny,
+}
+
 pub enum Command {
     Media(Intent),
     Settings(SettingsPage),
@@ -25,6 +37,8 @@ pub enum Command {
     PasteNote,
     PasteFile,
     Reveal(ShelfItem),
+    #[cfg(feature = "assistant")]
+    Assistant(AssistantCommand),
 }
 
 pub struct Controller {
@@ -41,6 +55,10 @@ pub struct Controller {
     settings_failed: bool,
     status: Option<&'static str>,
     high_surrogate: Option<u16>,
+    #[cfg(feature = "assistant")]
+    pub assistant_view: crate::assistant::AssistantView,
+    #[cfg(feature = "assistant")]
+    pub assistant_edits: Vec<NoteEdit>,
 }
 
 impl Controller {
@@ -65,6 +83,10 @@ impl Controller {
             settings_failed: false,
             status: None,
             high_surrogate: None,
+            #[cfg(feature = "assistant")]
+            assistant_view: crate::assistant::AssistantView::default(),
+            #[cfg(feature = "assistant")]
+            assistant_edits: Vec::new(),
         }
     }
 
@@ -120,7 +142,13 @@ impl Controller {
     }
 
     pub fn editing(&self) -> bool {
-        self.focus.is_some() && self.on_card(Card::Note) && self.model.details().note_editing
+        #[cfg(feature = "assistant")]
+        let assistant_editing = self.on_card(Card::Assistant) && self.assistant_view.editing_prompt;
+        #[cfg(not(feature = "assistant"))]
+        let assistant_editing = false;
+        self.focus.is_some()
+            && ((self.on_card(Card::Note) && self.model.details().note_editing)
+                || assistant_editing)
     }
 
     pub fn input_char(&mut self, clock: &impl Clock, unit: u16) {
@@ -156,6 +184,12 @@ impl Controller {
         if self.on_card(Card::Note) {
             self.status = None;
             self.model.dispatch(clock, Event::NoteEdit(edit));
+        } else {
+            #[cfg(feature = "assistant")]
+            if self.on_card(Card::Assistant) {
+                self.status = None;
+                self.assistant_edits.push(edit);
+            }
         }
     }
 
@@ -246,7 +280,14 @@ impl Controller {
             self.status = None;
         }
         if !self.model.details().note_editing {
-            self.high_surrogate = None;
+            #[cfg(feature = "assistant")]
+            let keep_surrogate =
+                self.on_card(Card::Assistant) && self.assistant_view.editing_prompt;
+            #[cfg(not(feature = "assistant"))]
+            let keep_surrogate = false;
+            if !keep_surrogate {
+                self.high_surrogate = None;
+            }
         }
         if matches!(self.model.view(), View::Hidden) {
             self.focus = None;
@@ -261,6 +302,27 @@ impl Controller {
             .show_artwork
             .then(|| self.artwork.clone());
         let view = self.model.view();
+        #[cfg(feature = "assistant")]
+        let next = if self.showing_cards() && self.model.details().card == Card::Assistant {
+            Some(Panel::assistant_panel(
+                &self.model.details(),
+                &self.assistant_view,
+                self.status,
+            ))
+        } else if self.cards {
+            Panel::workspace(
+                view,
+                &self.model.details(),
+                self.model.pinned(),
+                artwork,
+                time,
+                self.settings_failed,
+                self.status,
+            )
+        } else {
+            Panel::build(view, artwork, time)
+        };
+        #[cfg(not(feature = "assistant"))]
         let next = if self.cards {
             Panel::workspace(
                 view,
@@ -452,6 +514,31 @@ impl Controller {
                 } else {
                     SettingsPage::Bluetooth
                 }))
+            }
+            #[cfg(feature = "assistant")]
+            Action::AssistantMic if self.on_card(Card::Assistant) => {
+                Some(Command::Assistant(AssistantCommand::ToggleMic))
+            }
+            #[cfg(feature = "assistant")]
+            Action::AssistantToggleScreen if self.on_card(Card::Assistant) => {
+                Some(Command::Assistant(AssistantCommand::ToggleScreen))
+            }
+            #[cfg(feature = "assistant")]
+            Action::AssistantPromptFocus if self.on_card(Card::Assistant) => {
+                self.status = None;
+                Some(Command::Assistant(AssistantCommand::FocusPrompt))
+            }
+            #[cfg(feature = "assistant")]
+            Action::AssistantSend if self.on_card(Card::Assistant) => {
+                Some(Command::Assistant(AssistantCommand::Send))
+            }
+            #[cfg(feature = "assistant")]
+            Action::AssistantApprove if self.on_card(Card::Assistant) => {
+                Some(Command::Assistant(AssistantCommand::Approve))
+            }
+            #[cfg(feature = "assistant")]
+            Action::AssistantDeny if self.on_card(Card::Assistant) => {
+                Some(Command::Assistant(AssistantCommand::Deny))
             }
             // Layout experiments without a live adapter have no authority
             // to alter the system, touch files or access the clipboard.

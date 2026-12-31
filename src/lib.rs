@@ -60,6 +60,8 @@ pub enum Card {
     Controls,
     Shelf,
     Note,
+    #[cfg(feature = "assistant")]
+    Assistant,
 }
 
 /// Short-lived compact overlay triggered by system events or file drag-over.

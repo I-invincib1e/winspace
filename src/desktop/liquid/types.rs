@@ -124,6 +124,26 @@ pub enum ElementId {
     HudLabel,
     CompletionCheck,
     CompletionLabel,
+    #[cfg(feature = "assistant")]
+    AssistantHeader,
+    #[cfg(feature = "assistant")]
+    AssistantStatus,
+    #[cfg(feature = "assistant")]
+    AssistantPrompt,
+    #[cfg(feature = "assistant")]
+    AssistantMic,
+    #[cfg(feature = "assistant")]
+    AssistantScreen,
+    #[cfg(feature = "assistant")]
+    AssistantSend,
+    #[cfg(feature = "assistant")]
+    AssistantAnswer,
+    #[cfg(feature = "assistant")]
+    AssistantApprove,
+    #[cfg(feature = "assistant")]
+    AssistantDeny,
+    #[cfg(feature = "assistant")]
+    ContextAssistant,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

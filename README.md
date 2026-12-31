@@ -111,6 +111,12 @@ Existing skins remain backwards-compatible and support live reload with optional
 # Optional Phase 2 Skydive tray launcher feature
 cargo test --offline --locked --features skydive
 
+# Option C: Lean native Rust Voice, Vision & Guarded Control Assistant
+cargo test --offline --locked --features assistant
+cargo run --release --offline --locked --features assistant -- --liquid
+# Or open directly on the Assistant card:
+cargo run --release --offline --locked --features assistant -- --assistant
+
 # Package a static-CRT portable ZIP
 powershell -NoProfile -File tools/package-m5.ps1
 ```

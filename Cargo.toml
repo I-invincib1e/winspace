@@ -7,6 +7,20 @@ publish = false
 [features]
 skydive = ["windows/Win32_UI_Shell"]
 profile = []
+assistant = [
+    "windows/Media_Core",
+    "windows/Media_Playback",
+    "windows/Media_SpeechSynthesis",
+    "windows/Win32_Foundation",
+    "windows/Win32_Graphics_Direct3D",
+    "windows/Win32_Graphics_Direct3D11",
+    "windows/Win32_Graphics_Dxgi",
+    "windows/Win32_Graphics_Dxgi_Common",
+    "windows/Win32_Media_Audio",
+    "windows/Win32_Media_Multimedia",
+    "windows/Win32_Networking_WinHttp",
+    "windows/Win32_UI_WindowsAndMessaging",
+]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

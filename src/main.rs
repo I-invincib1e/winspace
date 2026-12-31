@@ -3,6 +3,9 @@
 #[cfg(windows)]
 mod desktop;
 
+#[cfg(all(windows, feature = "assistant"))]
+mod assistant;
+
 #[cfg(any(windows, test))]
 mod skin;
 

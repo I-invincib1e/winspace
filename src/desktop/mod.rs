@@ -209,6 +209,8 @@ thread_local! {
     static MOTION_START: Instant = Instant::now();
     static TRACE: Cell<Option<Instant>> = const { Cell::new(None) };
     static ACQUIRING_FOCUS: Cell<bool> = const { Cell::new(false) };
+    #[cfg(feature = "assistant")]
+    static ASSISTANT: RefCell<Option<crate::assistant::AssistantHost>> = const { RefCell::new(None) };
 }
 
 fn liquid_enabled() -> bool {
@@ -299,13 +301,23 @@ fn reduced_motion() -> bool {
 
 fn message_loop(hwnd: HWND) -> io::Result<()> {
     let liquid = std::env::args_os().any(|arg| arg == "--liquid");
-    let cards = std::env::args_os().any(|arg| arg == "--cards") || liquid;
+    #[cfg(feature = "assistant")]
+    let assistant_cli = std::env::args_os().any(|arg| arg == "--assistant");
+    #[cfg(not(feature = "assistant"))]
+    let assistant_cli = false;
+    let cards = std::env::args_os().any(|arg| arg == "--cards") || liquid || assistant_cli;
     let diagnostic = std::env::args_os().any(|arg| arg == "--test-focus-5m");
     WINDOW.with_borrow_mut(|w| w.ui.configure(cards, diagnostic));
     if liquid {
         LIQUID_ACTIVE.set(true);
         LIQUID.with_borrow_mut(|slot| {
             *slot = Some(liquid::bridge::LiquidHost::new(geometry::primary_dpi()));
+        });
+    }
+    #[cfg(feature = "assistant")]
+    if !diagnostic {
+        ASSISTANT.with_borrow_mut(|slot| {
+            *slot = Some(crate::assistant::AssistantHost::new(hwnd as isize));
         });
     }
     if cards && !diagnostic {
@@ -335,6 +347,13 @@ fn message_loop(hwnd: HWND) -> io::Result<()> {
         }
     });
     describe_skin(hwnd);
+    #[cfg(feature = "assistant")]
+    if assistant_cli && !diagnostic {
+        dispatch(hwnd, Event::Show);
+        dispatch(hwnd, Event::Pointer(Pointer::BodyClick));
+        dispatch(hwnd, Event::SelectCard(Card::Assistant));
+        sync_assistant_ui(hwnd);
+    }
     unsafe {
         if WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) == 0 {
             return Err(io::Error::last_os_error());
@@ -995,6 +1014,8 @@ fn activate(hwnd: HWND, action: panel::Action) {
                 }
             });
         }
+        #[cfg(feature = "assistant")]
+        Some(Command::Assistant(cmd)) => handle_assistant_cmd(hwnd, cmd),
         Some(Command::PasteNote) => {
             let text = clipboard::paste(hwnd);
             update(hwnd, |ui| {
@@ -1019,6 +1040,85 @@ fn activate(hwnd: HWND, action: panel::Action) {
             });
         }
         None => {}
+    }
+}
+
+#[cfg(feature = "assistant")]
+fn sync_assistant_ui(hwnd: HWND) {
+    let on_asst = WINDOW.with_borrow(|w| w.ui.on_card(Card::Assistant));
+    let (view, mic_active) = ASSISTANT.with_borrow_mut(|a| {
+        if let Some(host) = a.as_mut() {
+            if !on_asst {
+                host.set_editing(false);
+            }
+            (Some(host.view()), host.mic_active())
+        } else {
+            (None, false)
+        }
+    });
+    if let Some(view) = view {
+        let mic_changed = WINDOW.with_borrow(|w| w.ui.model.details().privacy.mic != mic_active);
+        update(hwnd, |ui| {
+            ui.assistant_view = view;
+            if mic_changed {
+                let mut privacy = ui.model.details().privacy;
+                privacy.mic = mic_active;
+                ui.model.dispatch(&Uptime, Event::PrivacyChanged(privacy));
+            }
+        });
+    }
+}
+
+#[cfg(feature = "assistant")]
+fn handle_assistant_cmd(hwnd: HWND, cmd: controller::AssistantCommand) {
+    use controller::AssistantCommand::*;
+    if matches!(cmd, FocusPrompt) {
+        let previous = input::previous(hwnd);
+        enter_keyboard(hwnd, previous, Some(panel::Action::AssistantPromptFocus));
+        if keyboard_mode() {
+            ASSISTANT.with_borrow_mut(|a| {
+                if let Some(host) = a.as_mut() {
+                    host.set_editing(true);
+                }
+            });
+            sync_assistant_ui(hwnd);
+        }
+        return;
+    }
+    ASSISTANT.with_borrow_mut(|a| {
+        if let Some(host) = a.as_mut() {
+            match cmd {
+                ToggleMic => host.toggle_mic(),
+                ToggleScreen => host.toggle_screen(),
+                FocusPrompt => {}
+                EditPrompt(edit) => {
+                    if host.edit_prompt(edit) {
+                        host.submit_prompt();
+                    }
+                }
+                Send => host.submit_prompt(),
+                Approve => host.approve_pending(),
+                Deny => host.deny_or_cancel(),
+            }
+        }
+    });
+    sync_assistant_ui(hwnd);
+}
+
+#[cfg(feature = "assistant")]
+fn drain_assistant_edits(hwnd: HWND) {
+    let edits = WINDOW.with_borrow_mut(|w| std::mem::take(&mut w.ui.assistant_edits));
+    if !edits.is_empty() {
+        ASSISTANT.with_borrow_mut(|a| {
+            if let Some(host) = a.as_mut() {
+                for edit in edits {
+                    if host.edit_prompt(edit) {
+                        host.submit_prompt();
+                    }
+                }
+            }
+        });
+        sync_assistant_ui(hwnd);
     }
 }
 
@@ -1141,8 +1241,20 @@ fn keyboard(hwnd: HWND, key: u16, repeated: bool) {
                         panel::Action::NotePaste
                     },
                 );
-            } else if key == 0x56 && WINDOW.with_borrow(|w| w.ui.on_card(Card::Shelf)) {
-                activate(hwnd, panel::Action::ShelfPaste);
+            } else {
+                #[cfg(feature = "assistant")]
+                if key == 0x56
+                    && WINDOW.with_borrow(|w| w.ui.on_card(Card::Assistant))
+                    && let Some(text) = clipboard::paste(hwnd)
+                {
+                    handle_assistant_cmd(
+                        hwnd,
+                        controller::AssistantCommand::EditPrompt(NoteEdit::Paste(text)),
+                    );
+                }
+                if key == 0x56 && WINDOW.with_borrow(|w| w.ui.on_card(Card::Shelf)) {
+                    activate(hwnd, panel::Action::ShelfPaste);
+                }
             }
         }
         return;
@@ -1161,6 +1273,11 @@ fn keyboard(hwnd: HWND, key: u16, repeated: bool) {
             VK_END => NoteEdit::End,
             VK_DELETE => NoteEdit::Delete,
             VK_ESCAPE => {
+                #[cfg(feature = "assistant")]
+                if WINDOW.with_borrow(|w| w.ui.on_card(Card::Assistant)) {
+                    handle_assistant_cmd(hwnd, controller::AssistantCommand::Deny);
+                    return;
+                }
                 let mut restore = false;
                 update(hwnd, |ui| restore = ui.finish_note(&Uptime));
                 if restore {
@@ -1169,12 +1286,28 @@ fn keyboard(hwnd: HWND, key: u16, repeated: bool) {
                 return;
             }
             VK_TAB => {
+                #[cfg(feature = "assistant")]
+                if WINDOW.with_borrow(|w| w.ui.on_card(Card::Assistant)) {
+                    ASSISTANT.with_borrow_mut(|a| {
+                        if let Some(host) = a.as_mut() {
+                            host.set_editing(false);
+                        }
+                    });
+                    sync_assistant_ui(hwnd);
+                    keyboard(hwnd, key, repeated);
+                    return;
+                }
                 dispatch(hwnd, Event::NoteFocus(false));
                 keyboard(hwnd, key, repeated);
                 return;
             }
             _ => return, // translated WM_CHAR supplies text, Enter and Backspace
         };
+        #[cfg(feature = "assistant")]
+        if WINDOW.with_borrow(|w| w.ui.on_card(Card::Assistant)) {
+            handle_assistant_cmd(hwnd, controller::AssistantCommand::EditPrompt(edit));
+            return;
+        }
         update(hwnd, |ui| ui.edit(&Uptime, edit));
         return;
     }
@@ -1238,6 +1371,23 @@ fn keyboard(hwnd: HWND, key: u16, repeated: bool) {
             }
         }
         VK_ESCAPE => {
+            #[cfg(feature = "assistant")]
+            {
+                let cancelled = ASSISTANT.with_borrow_mut(|a| {
+                    if let Some(host) = a.as_mut()
+                        && host.has_pending_or_active()
+                    {
+                        host.deny_or_cancel();
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if cancelled {
+                    sync_assistant_ui(hwnd);
+                    return;
+                }
+            }
             if liquid_enabled()
                 && LIQUID
                     .with_borrow_mut(|l| l.as_mut().is_some_and(|host| host.close_context_menu()))
@@ -1272,9 +1422,18 @@ fn cycle_card(hwnd: HWND, backwards: bool) {
         if !w.ui.on_card(current) {
             return None;
         }
+        #[cfg(not(feature = "assistant"))]
         let cards = [Card::Activity, Card::Controls, Card::Shelf, Card::Note];
+        #[cfg(feature = "assistant")]
+        let cards = [
+            Card::Activity,
+            Card::Controls,
+            Card::Shelf,
+            Card::Note,
+            Card::Assistant,
+        ];
         let pos = cards.iter().position(|&c| c == current)?;
-        Some(cards[(pos + if backwards { 3 } else { 1 }) % 4])
+        Some(cards[(pos + if backwards { cards.len() - 1 } else { 1 }) % cards.len()])
     });
     if let Some(card) = next {
         activate(hwnd, panel::Action::Card(card));
@@ -1374,6 +1533,14 @@ fn enter_keyboard(hwnd: HWND, previous: HWND, action: Option<panel::Action>) {
                 ui.feedback(Card::Note, "Try tray Keyboard controls");
             });
         } else {
+            #[cfg(feature = "assistant")]
+            if action == Some(panel::Action::AssistantPromptFocus) {
+                update(hwnd, |ui| {
+                    ui.blur(&Uptime);
+                    ui.feedback(Card::Assistant, "Try tray Keyboard controls");
+                });
+                return;
+            }
             dismiss(hwnd, false);
         }
     }
@@ -1395,6 +1562,20 @@ fn menu(hwnd: HWND, point: POINT) {
         tray::TEMPORARY_HIDE => dispatch(hwnd, Event::HideForTenMinutes),
         #[cfg(feature = "skydive")]
         tray::SKYDIVE => skydive::open(hwnd),
+        #[cfg(feature = "assistant")]
+        tray::ASSISTANT => {
+            update(hwnd, |ui| {
+                ui.model.dispatch(&Uptime, Event::Show);
+                if !ui.model.pinned() {
+                    ui.model
+                        .dispatch(&Uptime, Event::Pointer(Pointer::BodyClick));
+                }
+                ui.model
+                    .dispatch(&Uptime, Event::SelectCard(Card::Assistant));
+            });
+            sync_assistant_ui(hwnd);
+            enter_keyboard(hwnd, previous, Some(panel::Action::AssistantPromptFocus));
+        }
         tray::OBSIDIAN => change_skin(skins::Request::Select(Preset::Obsidian)),
         tray::MONOCHROME => change_skin(skins::Request::Select(Preset::Monochrome)),
         tray::RESTORE => change_skin(skins::Request::Restore),
@@ -1428,7 +1609,17 @@ fn lifecycle(hwnd: HWND, change: SystemChange) {
             adapter.refresh();
         }
     });
+    #[cfg(feature = "assistant")]
+    if matches!(change, SystemChange::Lock) {
+        ASSISTANT.with_borrow_mut(|a| {
+            if let Some(host) = a.as_mut() {
+                host.wipe_sensitive();
+            }
+        });
+    }
     update(hwnd, |ui| ui.lifecycle(&Uptime, change, full_screen));
+    #[cfg(feature = "assistant")]
+    sync_assistant_ui(hwnd);
 }
 
 unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -1436,6 +1627,17 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
     // the creating thread. Raw input always passes through DefWindowProc cleanup.
     unsafe {
         match message {
+            #[cfg(feature = "assistant")]
+            crate::assistant::WM_ASSISTANT_EVENT => {
+                let updated = ASSISTANT.with_borrow_mut(|a| {
+                    a.as_mut()
+                        .is_some_and(crate::assistant::AssistantHost::poll_events)
+                });
+                if updated {
+                    sync_assistant_ui(hwnd);
+                }
+                return 0;
+            }
             #[cfg(feature = "skydive")]
             skydive::FINISHED => {
                 skydive::finish(wp != 0);
@@ -1645,9 +1847,19 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             WM_KEYDOWN if keyboard_mode() => keyboard(hwnd, wp as u16, lp & (1 << 30) != 0),
             WM_CHAR if WINDOW.with_borrow(|w| w.ui.editing()) => {
                 update(hwnd, |ui| ui.input_char(&Uptime, wp as u16));
+                #[cfg(feature = "assistant")]
+                drain_assistant_edits(hwnd);
             }
             WM_KILLFOCUS if keyboard_mode() && !ACQUIRING_FOCUS.get() => {
-                update(hwnd, |ui| ui.blur(&Uptime))
+                #[cfg(feature = "assistant")]
+                ASSISTANT.with_borrow_mut(|a| {
+                    if let Some(host) = a.as_mut() {
+                        host.set_editing(false);
+                    }
+                });
+                update(hwnd, |ui| ui.blur(&Uptime));
+                #[cfg(feature = "assistant")]
+                sync_assistant_ui(hwnd);
             }
             WM_SETCURSOR => {
                 let mut point = POINT::default();
@@ -1673,6 +1885,15 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             }
             tray::CALLBACK if tray::requested(lp) => menu(hwnd, input::point(wp as isize)),
             WM_DESTROY => {
+                #[cfg(feature = "assistant")]
+                {
+                    ASSISTANT.with_borrow_mut(|a| {
+                        if let Some(host) = a.as_mut() {
+                            host.wipe_sensitive();
+                        }
+                        *a = None;
+                    });
+                }
                 drop(WINDOW.with_borrow_mut(|w| w.drop_target.take()));
                 TREE.with(|tree| tree.clear());
                 paint::clear_caches();

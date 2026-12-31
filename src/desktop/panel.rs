@@ -35,6 +35,18 @@ pub enum Action {
     NotePaste,
     NoteCopy,
     NoteClear,
+    #[cfg(feature = "assistant")]
+    AssistantMic,
+    #[cfg(feature = "assistant")]
+    AssistantToggleScreen,
+    #[cfg(feature = "assistant")]
+    AssistantPromptFocus,
+    #[cfg(feature = "assistant")]
+    AssistantSend,
+    #[cfg(feature = "assistant")]
+    AssistantApprove,
+    #[cfg(feature = "assistant")]
+    AssistantDeny,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +119,8 @@ impl Button {
             Action::Card(Card::Controls) => "Show Controls card",
             Action::Card(Card::Shelf) => "Show File Shelf card",
             Action::Card(Card::Note) => "Show Quick Note card",
+            #[cfg(feature = "assistant")]
+            Action::Card(Card::Assistant) => "Show Assistant card",
             Action::ContextMenu => "More options and navigation",
             Action::HideTen => "Hide island for 10 minutes",
             Action::Seek => "Media playback progress",
@@ -126,10 +140,29 @@ impl Button {
             Action::NotePaste => "Paste clipboard into note",
             Action::NoteCopy => "Copy note to clipboard",
             Action::NoteClear => "Clear quick note",
+            #[cfg(feature = "assistant")]
+            Action::AssistantMic => "Record voice prompt",
+            #[cfg(feature = "assistant")]
+            Action::AssistantToggleScreen => "Toggle screen capture",
+            #[cfg(feature = "assistant")]
+            Action::AssistantPromptFocus => "Edit assistant prompt",
+            #[cfg(feature = "assistant")]
+            Action::AssistantSend => "Send assistant prompt",
+            #[cfg(feature = "assistant")]
+            Action::AssistantApprove => "Approve planned actions",
+            #[cfg(feature = "assistant")]
+            Action::AssistantDeny => "Deny planned actions",
         }
     }
 
     pub fn has_caption(self) -> bool {
+        #[cfg(feature = "assistant")]
+        if matches!(
+            self.action,
+            Action::AssistantMic | Action::AssistantToggleScreen | Action::AssistantPromptFocus
+        ) {
+            return false;
+        }
         !matches!(
             self.action,
             Action::Media(_)
@@ -165,6 +198,8 @@ impl Button {
             Action::Card(Card::Controls) => "Controls",
             Action::Card(Card::Shelf) => "Shelf",
             Action::Card(Card::Note) | Action::Jump(Card::Note) => "Notes",
+            #[cfg(feature = "assistant")]
+            Action::Card(Card::Assistant) | Action::Jump(Card::Assistant) => "Assistant",
             Action::ContextMenu => "More",
             Action::Jump(_) => "Shelf",
             Action::ShelfPaste => "Paste file",
@@ -176,6 +211,16 @@ impl Button {
             Action::NotePaste => "Paste",
             Action::NoteCopy => "Copy",
             Action::NoteClear => "Clear",
+            #[cfg(feature = "assistant")]
+            Action::AssistantMic => "Mic",
+            #[cfg(feature = "assistant")]
+            Action::AssistantToggleScreen => "Screen",
+            #[cfg(feature = "assistant")]
+            Action::AssistantSend => "Ask",
+            #[cfg(feature = "assistant")]
+            Action::AssistantApprove => "Approve",
+            #[cfg(feature = "assistant")]
+            Action::AssistantDeny => "Deny",
             _ => "",
         }
     }
@@ -774,6 +819,12 @@ impl Panel {
                     }
                     Card::Shelf => Self::shelf(details.unwrap(), None),
                     Card::Note => Self::notes(details.unwrap(), None),
+                    #[cfg(feature = "assistant")]
+                    Card::Assistant => Self::assistant_panel(
+                        details.unwrap(),
+                        &crate::assistant::AssistantView::default(),
+                        None,
+                    ),
                 }
             }
             View::Complete(Completion::Alert(id)) => {

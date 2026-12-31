@@ -85,6 +85,13 @@ pub fn build_scene(
             Card::Controls => build_controls_card(input, measure),
             Card::Shelf => build_shelf_card(input, measure),
             Card::Note => build_note_card(input, measure),
+            #[cfg(feature = "assistant")]
+            Card::Assistant => build_assistant_scene(
+                hysteresis,
+                input,
+                &crate::assistant::AssistantView::default(),
+                measure,
+            ),
         },
         View::Complete(completion) => build_complete(input, completion, measure),
     }
@@ -287,6 +294,8 @@ fn action_accessible_name(action: Action) -> &'static str {
         Action::Card(Card::Controls) => "Show Controls card",
         Action::Card(Card::Shelf) => "Show File Shelf card",
         Action::Card(Card::Note) => "Show Quick Note card",
+        #[cfg(feature = "assistant")]
+        Action::Card(Card::Assistant) => "Show Assistant card",
         Action::ContextMenu => "More options and navigation",
         Action::HideTen => "Hide island for 10 minutes",
         Action::Seek => "Media playback progress",
@@ -306,6 +315,18 @@ fn action_accessible_name(action: Action) -> &'static str {
         Action::NotePaste => "Paste clipboard into note",
         Action::NoteCopy => "Copy note to clipboard",
         Action::NoteClear => "Clear quick note",
+        #[cfg(feature = "assistant")]
+        Action::AssistantMic => "Record voice prompt",
+        #[cfg(feature = "assistant")]
+        Action::AssistantToggleScreen => "Toggle screen capture",
+        #[cfg(feature = "assistant")]
+        Action::AssistantPromptFocus => "Edit assistant prompt",
+        #[cfg(feature = "assistant")]
+        Action::AssistantSend => "Send assistant prompt",
+        #[cfg(feature = "assistant")]
+        Action::AssistantApprove => "Approve planned actions",
+        #[cfg(feature = "assistant")]
+        Action::AssistantDeny => "Deny planned actions",
     }
 }
 
@@ -328,6 +349,8 @@ fn card_title(card: Card) -> &'static str {
         Card::Controls => "Controls",
         Card::Shelf => "Shelf",
         Card::Note => "Notes",
+        #[cfg(feature = "assistant")]
+        Card::Assistant => "Assistant",
     }
 }
 
@@ -485,6 +508,8 @@ fn append_dock_and_context(
             Card::Controls => Some(Symbol::Brightness),
             Card::Shelf => Some(Symbol::Shelf),
             Card::Note => None,
+            #[cfg(feature = "assistant")]
+            Card::Assistant => None,
         };
         let emphasis = if card == active_card {
             ControlEmphasis::Subtle
@@ -613,6 +638,37 @@ fn append_dock_and_context(
             ));
         } else {
             let hide_w = 98.0_f32.min((primary.w - 28.0).max(48.0));
+            #[cfg(feature = "assistant")]
+            {
+                let asst_w = 88.0_f32.min((primary.w - 36.0 - hide_w).max(48.0));
+                if primary.w >= hide_w + asst_w + 36.0 {
+                    elements.push(emerge_in_primary(
+                        elem(
+                            ElementId::ContextAssistant,
+                            BubbleAssignment::Primary,
+                            FRect::new(primary.x + 14.0, ctx_y, asst_w, ctx_h),
+                            Some(Action::Card(Card::Assistant)),
+                            action_accessible_name(Action::Card(Card::Assistant)),
+                            active_card != Card::Assistant,
+                            ElementKind::Button {
+                                label: "Assistant".into(),
+                                icon: None,
+                                emphasis: if active_card == Card::Assistant {
+                                    ControlEmphasis::Disabled
+                                } else {
+                                    ControlEmphasis::Subtle
+                                },
+                                show_label: true,
+                            },
+                        ),
+                        ElementId::ContextMenuTrigger,
+                        primary.w,
+                        primary.h,
+                        200.0,
+                        84.0,
+                    ));
+                }
+            }
             elements.push(emerge_in_primary(
                 elem(
                     ElementId::ContextHide,
@@ -2779,6 +2835,273 @@ fn build_note_card(
         append_dock_and_context(&mut scene.elements, input, r, dock_y, Card::Note, false);
     }
 
+    append_top_right_privacy_dots(&mut scene.elements, input.details, r);
+    scene
+}
+
+#[cfg(feature = "assistant")]
+pub(super) fn build_assistant_scene(
+    _hysteresis: &mut LayoutHysteresis,
+    input: &LayoutInput<'_>,
+    a: &crate::assistant::AssistantView,
+    measure: &mut dyn FnMut(Font, &str) -> (f32, f32),
+) -> LiquidScene {
+    let mut scene = base_scene(input, Card::Assistant, None);
+    scene.expanded_primary = true;
+    let pad = shell_pad(input.skin, false);
+    let w = clamp_width(388.0, input.skin, input.work_width_dip);
+    let inner_w = (w - pad * 2.0).max(120.0);
+
+    let (prompt_lines, _) = note_lines(
+        &a.prompt,
+        a.editing_prompt.then_some(a.caret),
+        (inner_w - 24.0).max(40.0),
+        measure,
+    );
+    let placeholder = a.prompt.is_empty() && !a.editing_prompt;
+    let display_lines = if placeholder {
+        vec!["Ask about screen or press Mic…".into()]
+    } else {
+        prompt_lines.into_iter().take(2).collect()
+    };
+    let prompt_h = 46.0;
+    let header_y = 14.0;
+    let prompt_y = 42.0;
+    let btn_y = prompt_y + prompt_h + 8.0;
+    let btn_h = 28.0;
+    let mut cur_y = btn_y + btn_h + 8.0;
+
+    let approval_lines = a
+        .approval_summary
+        .as_ref()
+        .map(|summary| match a.target_coords {
+            Some((x, y)) => format!("{summary} @ ({x}, {y})"),
+            None => summary.clone(),
+        });
+    let answer_lines: Vec<String> = if approval_lines.is_none() && !a.answer.trim().is_empty() {
+        note_lines(&a.answer, None, (inner_w - 8.0).max(60.0), measure)
+            .0
+            .into_iter()
+            .take(2)
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    if approval_lines.is_some() {
+        cur_y += 20.0 + 32.0;
+    } else if !answer_lines.is_empty() {
+        cur_y += answer_lines.len() as f32 * 16.0 + 8.0;
+    }
+
+    let divider_y = cur_y;
+    let dock_y = divider_y + 8.0;
+    let h = dock_y + dock_extra_height(input, false).max(8.0);
+    let primary = primary_surface(input.skin, w, h, false);
+    scene.primary = primary;
+    let r = primary.rect;
+
+    scene.elements.push(elem(
+        ElementId::AssistantHeader,
+        BubbleAssignment::Primary,
+        FRect::new(r.x + pad, header_y, 96.0, 22.0),
+        None,
+        "Assistant",
+        false,
+        ElementKind::Label {
+            text: "Assistant".into(),
+            font: Font::Title,
+            center: false,
+            muted: false,
+        },
+    ));
+
+    let status_text = if let Some(msg) = input.status {
+        msg.to_owned()
+    } else if a.mic_active {
+        "Listening · Esc cancel".to_owned()
+    } else {
+        a.status.clone()
+    };
+    let status_w = (inner_w - 102.0).max(0.0);
+    if status_w >= 32.0 {
+        scene.elements.push(elem(
+            ElementId::AssistantStatus,
+            BubbleAssignment::Primary,
+            FRect::new(r.x + pad + 102.0, header_y + 2.0, status_w, 18.0),
+            None,
+            "Assistant status",
+            false,
+            ElementKind::Label {
+                text: status_text,
+                font: Font::Caption,
+                center: false,
+                muted: true,
+            },
+        ));
+    }
+
+    scene.elements.push(elem(
+        ElementId::AssistantPrompt,
+        BubbleAssignment::Primary,
+        FRect::new(r.x + pad, prompt_y, inner_w, prompt_h),
+        Some(Action::AssistantPromptFocus),
+        action_accessible_name(Action::AssistantPromptFocus),
+        true,
+        ElementKind::NoteSurface {
+            lines: display_lines,
+            placeholder,
+            editing: a.editing_prompt,
+        },
+    ));
+
+    let mic_w = 82.0;
+    let scr_w = 108.0;
+    let ask_w = (inner_w - mic_w - scr_w - 12.0).max(64.0);
+    scene.elements.push(elem(
+        ElementId::AssistantMic,
+        BubbleAssignment::Primary,
+        FRect::new(r.x + pad, btn_y, mic_w, btn_h),
+        Some(Action::AssistantMic),
+        action_accessible_name(Action::AssistantMic),
+        !a.busy,
+        ElementKind::Button {
+            label: if a.mic_active { "Stop mic" } else { "Mic" }.into(),
+            icon: None,
+            emphasis: if a.mic_active {
+                ControlEmphasis::Accent
+            } else {
+                ControlEmphasis::Subtle
+            },
+            show_label: true,
+        },
+    ));
+    scene.elements.push(elem(
+        ElementId::AssistantScreen,
+        BubbleAssignment::Primary,
+        FRect::new(r.x + pad + mic_w + 6.0, btn_y, scr_w, btn_h),
+        Some(Action::AssistantToggleScreen),
+        action_accessible_name(Action::AssistantToggleScreen),
+        !a.busy,
+        ElementKind::Button {
+            label: if a.include_screen {
+                "Screen: On"
+            } else {
+                "Screen: Off"
+            }
+            .into(),
+            icon: None,
+            emphasis: ControlEmphasis::Subtle,
+            show_label: true,
+        },
+    ));
+    let can_ask = !a.busy && (!a.prompt.trim().is_empty() || a.include_screen);
+    scene.elements.push(elem(
+        ElementId::AssistantSend,
+        BubbleAssignment::Primary,
+        FRect::new(r.x + pad + mic_w + 6.0 + scr_w + 6.0, btn_y, ask_w, btn_h),
+        Some(Action::AssistantSend),
+        action_accessible_name(Action::AssistantSend),
+        can_ask,
+        ElementKind::Button {
+            label: if a.busy { "Working…" } else { "Ask" }.into(),
+            icon: None,
+            emphasis: if can_ask {
+                ControlEmphasis::Prominent
+            } else {
+                ControlEmphasis::Disabled
+            },
+            show_label: true,
+        },
+    ));
+
+    let extra_y = btn_y + btn_h + 8.0;
+    if let Some(banner) = approval_lines {
+        scene.elements.push(elem(
+            ElementId::AssistantAnswer,
+            BubbleAssignment::Primary,
+            FRect::new(r.x + pad, extra_y, inner_w, 16.0),
+            None,
+            "Pending action approval",
+            false,
+            ElementKind::Label {
+                text: banner,
+                font: Font::Caption,
+                center: false,
+                muted: false,
+            },
+        ));
+        let half_w = (inner_w - 8.0) * 0.5;
+        let act_y = extra_y + 20.0;
+        scene.elements.push(elem(
+            ElementId::AssistantApprove,
+            BubbleAssignment::Primary,
+            FRect::new(r.x + pad, act_y, half_w, 28.0),
+            Some(Action::AssistantApprove),
+            action_accessible_name(Action::AssistantApprove),
+            !a.busy,
+            ElementKind::Button {
+                label: "Approve".into(),
+                icon: None,
+                emphasis: ControlEmphasis::Accent,
+                show_label: true,
+            },
+        ));
+        scene.elements.push(elem(
+            ElementId::AssistantDeny,
+            BubbleAssignment::Primary,
+            FRect::new(r.x + pad + half_w + 8.0, act_y, half_w, 28.0),
+            Some(Action::AssistantDeny),
+            action_accessible_name(Action::AssistantDeny),
+            !a.busy,
+            ElementKind::Button {
+                label: "Deny".into(),
+                icon: None,
+                emphasis: ControlEmphasis::Subtle,
+                show_label: true,
+            },
+        ));
+    } else if !answer_lines.is_empty() {
+        scene.elements.push(elem(
+            ElementId::AssistantAnswer,
+            BubbleAssignment::Primary,
+            FRect::new(
+                r.x + pad,
+                extra_y,
+                inner_w,
+                answer_lines.len() as f32 * 16.0 + 4.0,
+            ),
+            None,
+            "Assistant response",
+            false,
+            ElementKind::Label {
+                text: answer_lines.join("\n"),
+                font: Font::Muted,
+                center: false,
+                muted: true,
+            },
+        ));
+    }
+
+    if input.pinned {
+        scene.elements.push(elem(
+            ElementId::Divider,
+            BubbleAssignment::Primary,
+            FRect::new(r.x + pad, divider_y, inner_w, 1.0),
+            None,
+            "",
+            false,
+            ElementKind::Divider,
+        ));
+        append_dock_and_context(
+            &mut scene.elements,
+            input,
+            r,
+            dock_y,
+            Card::Assistant,
+            false,
+        );
+    }
     append_top_right_privacy_dots(&mut scene.elements, input.details, r);
     scene
 }

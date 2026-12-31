@@ -19,6 +19,8 @@ pub const FOLDER: usize = 8;
 pub const RESTORE: usize = 9;
 #[cfg(feature = "skydive")]
 pub const SKYDIVE: usize = 10;
+#[cfg(feature = "assistant")]
+pub const ASSISTANT: usize = 11;
 const KEY_SELECT: u32 = NIN_SELECT | 1;
 
 fn icon_data(hwnd: HWND) -> NOTIFYICONDATAW {
@@ -146,6 +148,8 @@ pub fn popup(hwnd: HWND, point: POINT, visible: bool, appearance: &Snapshot) -> 
         AppendMenuW(menu, MF_STRING, KEYBOARD, w!("&Keyboard controls"));
         #[cfg(feature = "skydive")]
         append_skydive(menu, super::skydive::status());
+        #[cfg(feature = "assistant")]
+        AppendMenuW(menu, MF_STRING, ASSISTANT, w!("Open &Assistant"));
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
         if let Some(error) = &appearance.error {
             let text = format!("{} — {error}", appearance.preset.folder());
